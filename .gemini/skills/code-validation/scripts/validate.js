@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { runFormat } from './format.js';
-import { runLint, SUPPORTED_MODES as LINT_MODES } from './lint.js';
-import { runTest, SUPPORTED_MODES as TEST_MODES } from './test.js';
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { runFormat } from "./format.js";
+import { runLint, SUPPORTED_MODES as LINT_MODES } from "./lint.js";
+import { runTest, SUPPORTED_MODES as TEST_MODES } from "./test.js";
 
 /**
  * Prints help and usage information for validate.js.
@@ -23,10 +23,10 @@ Options:
   -h, --help             Show this help message
 
 Supported Lint Modes:
-  ${LINT_MODES.join(', ')}
+  ${LINT_MODES.join(", ")}
 
 Supported Test Modes:
-  ${TEST_MODES.join(', ')}
+  ${TEST_MODES.join(", ")}
 `);
 }
 
@@ -36,64 +36,64 @@ Supported Test Modes:
  * @returns {{help?: boolean, fix?: boolean, all?: boolean, lintMode?: string, testMode?: string, skipLint?: boolean, skipTest?: boolean, error?: string}}
  */
 export function parseValidateArgs(rawArgs = []) {
-  if (rawArgs.includes('-h') || rawArgs.includes('--help')) {
+  if (rawArgs.includes("-h") || rawArgs.includes("--help")) {
     return { help: true };
   }
 
   let fix = false;
   let all = false;
-  let lintMode = 'all';
-  let testMode = 'unit';
+  let lintMode = "all";
+  let testMode = "unit";
   let skipLint = false;
   let skipTest = false;
 
   for (let i = 0; i < rawArgs.length; i++) {
     const arg = rawArgs[i];
-    if (arg === '-f' || arg === '--fix') {
+    if (arg === "-f" || arg === "--fix") {
       fix = true;
-    } else if (arg === '-a' || arg === '--all') {
+    } else if (arg === "-a" || arg === "--all") {
       all = true;
-      lintMode = 'all';
-      testMode = 'all';
-    } else if (arg === '--skip-lint') {
+      lintMode = "all";
+      testMode = "all";
+    } else if (arg === "--skip-lint") {
       skipLint = true;
-    } else if (arg === '--skip-test') {
+    } else if (arg === "--skip-test") {
       skipTest = true;
-    } else if (arg === '-l' || arg === '--lint-mode') {
-      if (i + 1 < rawArgs.length && !rawArgs[i + 1].startsWith('-')) {
+    } else if (arg === "-l" || arg === "--lint-mode") {
+      if (i + 1 < rawArgs.length && !rawArgs[i + 1].startsWith("-")) {
         lintMode = rawArgs[++i];
       } else {
-        return { error: 'Option --lint-mode requires a value.' };
+        return { error: "Option --lint-mode requires a value." };
       }
-    } else if (arg.startsWith('--lint-mode=')) {
-      lintMode = arg.slice('--lint-mode='.length) || 'all';
-    } else if (arg === '-t' || arg === '--test-mode') {
-      if (i + 1 < rawArgs.length && !rawArgs[i + 1].startsWith('-')) {
+    } else if (arg.startsWith("--lint-mode=")) {
+      lintMode = arg.slice("--lint-mode=".length) || "all";
+    } else if (arg === "-t" || arg === "--test-mode") {
+      if (i + 1 < rawArgs.length && !rawArgs[i + 1].startsWith("-")) {
         testMode = rawArgs[++i];
       } else {
-        return { error: 'Option --test-mode requires a value.' };
+        return { error: "Option --test-mode requires a value." };
       }
-    } else if (arg.startsWith('--test-mode=')) {
-      testMode = arg.slice('--test-mode='.length) || 'unit';
-    } else if (arg.startsWith('-')) {
+    } else if (arg.startsWith("--test-mode=")) {
+      testMode = arg.slice("--test-mode=".length) || "unit";
+    } else if (arg.startsWith("-")) {
       return { error: `Unknown option: '${arg}'` };
     } else {
       return { error: `Unexpected argument: '${arg}'` };
     }
   }
 
-  lintMode = lintMode || 'all';
-  testMode = testMode || 'unit';
+  lintMode = lintMode || "all";
+  testMode = testMode || "unit";
 
   if (!skipLint && !LINT_MODES.includes(lintMode)) {
     return {
-      error: `Unknown lint mode: '${lintMode}'. Supported modes: ${LINT_MODES.join(', ')}`,
+      error: `Unknown lint mode: '${lintMode}'. Supported modes: ${LINT_MODES.join(", ")}`,
     };
   }
 
   if (!skipTest && !TEST_MODES.includes(testMode)) {
     return {
-      error: `Unknown test mode: '${testMode}'. Supported modes: ${TEST_MODES.join(', ')}`,
+      error: `Unknown test mode: '${testMode}'. Supported modes: ${TEST_MODES.join(", ")}`,
     };
   }
 
@@ -123,22 +123,22 @@ export function parseValidateArgs(rawArgs = []) {
  */
 export async function runValidate({
   fix = false,
-  lintMode = 'all',
-  testMode = 'unit',
+  lintMode = "all",
+  testMode = "unit",
   skipLint = false,
   skipTest = false,
   cwd = null,
-  stdio = 'inherit',
+  stdio = "inherit",
   commandRunner = null,
 } = {}) {
   const steps = {};
   let overallSuccess = true;
 
   if (fix) {
-    if (stdio === 'inherit') {
-      console.log('--- Step 1: Auto-Formatting Codebase ---');
+    if (stdio === "inherit") {
+      console.log("--- Step 1: Auto-Formatting Codebase ---");
     }
-    const formatOpts = { target: 'all', check: false, cwd, stdio };
+    const formatOpts = { target: "all", check: false, cwd, stdio };
     if (commandRunner) {
       formatOpts.commandRunner = commandRunner;
     }
@@ -150,8 +150,10 @@ export async function runValidate({
   }
 
   if (!skipLint) {
-    if (stdio === 'inherit') {
-      console.log(`--- Step ${fix ? '2' : '1'}: Static Analysis [mode: ${lintMode}] ---`);
+    if (stdio === "inherit") {
+      console.log(
+        `--- Step ${fix ? "2" : "1"}: Static Analysis [mode: ${lintMode}] ---`,
+      );
     }
     const lintOpts = { mode: lintMode, fix: false, cwd, stdio };
     if (commandRunner) {
@@ -166,8 +168,10 @@ export async function runValidate({
 
   if (!skipTest) {
     const testStepNum = (fix ? 1 : 0) + (!skipLint ? 1 : 0) + 1;
-    if (stdio === 'inherit') {
-      console.log(`--- Step ${testStepNum}: Test Suite [mode: ${testMode}] ---`);
+    if (stdio === "inherit") {
+      console.log(
+        `--- Step ${testStepNum}: Test Suite [mode: ${testMode}] ---`,
+      );
     }
     const testOpts = { mode: testMode, cwd, stdio };
     if (commandRunner) {
@@ -194,34 +198,42 @@ export async function runValidate({
  */
 export function formatSummary(steps, overallSuccess) {
   const lines = [
-    '==================================================',
-    'Code Validation Pipeline Summary',
-    '==================================================',
+    "==================================================",
+    "Code Validation Pipeline Summary",
+    "==================================================",
   ];
 
   if (steps.format) {
-    lines.push(`  Format:   ${steps.format.success ? '✅ PASSED' : '❌ FAILED'}`);
+    lines.push(
+      `  Format:   ${steps.format.success ? "✅ PASSED" : "❌ FAILED"}`,
+    );
   } else {
-    lines.push('  Format:   ⚪ SKIPPED');
+    lines.push("  Format:   ⚪ SKIPPED");
   }
 
   if (steps.lint) {
-    lines.push(`  Lint:     ${steps.lint.success ? '✅ PASSED' : '❌ FAILED'} [mode: ${steps.lint.mode}]`);
+    lines.push(
+      `  Lint:     ${steps.lint.success ? "✅ PASSED" : "❌ FAILED"} [mode: ${steps.lint.mode}]`,
+    );
   } else {
-    lines.push('  Lint:     ⚪ SKIPPED');
+    lines.push("  Lint:     ⚪ SKIPPED");
   }
 
   if (steps.test) {
-    lines.push(`  Tests:    ${steps.test.success ? '✅ PASSED' : '❌ FAILED'} [mode: ${steps.test.mode}]`);
+    lines.push(
+      `  Tests:    ${steps.test.success ? "✅ PASSED" : "❌ FAILED"} [mode: ${steps.test.mode}]`,
+    );
   } else {
-    lines.push('  Tests:    ⚪ SKIPPED');
+    lines.push("  Tests:    ⚪ SKIPPED");
   }
 
-  lines.push('--------------------------------------------------');
-  lines.push(`Result:     ${overallSuccess ? '✅ ALL CHECKS PASSED' : '❌ VALIDATION FAILED'}`);
-  lines.push('==================================================');
+  lines.push("--------------------------------------------------");
+  lines.push(
+    `Result:     ${overallSuccess ? "✅ ALL CHECKS PASSED" : "❌ VALIDATION FAILED"}`,
+  );
+  lines.push("==================================================");
 
-  return lines.join('\n');
+  return lines.join("\n");
 }
 
 async function main() {
@@ -241,24 +253,29 @@ async function main() {
 
   const { fix, lintMode, testMode, skipLint, skipTest } = parsed;
 
-  console.log('🚀 Starting code validation pipeline...');
+  console.log("🚀 Starting code validation pipeline...");
   const { success, steps } = await runValidate({
     fix,
     lintMode,
     testMode,
     skipLint,
     skipTest,
-    stdio: 'inherit',
+    stdio: "inherit",
   });
 
-  console.log('\n' + formatSummary(steps, success));
+  console.log("\n" + formatSummary(steps, success));
 
   process.exit(success ? 0 : 1);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
+) {
   main().catch((err) => {
-    console.error(`❌ Fatal error in validation pipeline: ${err?.message || err}`);
+    console.error(
+      `❌ Fatal error in validation pipeline: ${err?.message || err}`,
+    );
     process.exit(1);
   });
 }

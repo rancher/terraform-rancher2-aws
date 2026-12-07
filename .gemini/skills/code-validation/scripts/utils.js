@@ -1,9 +1,9 @@
-import { execFile, spawn } from 'node:child_process';
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
-import { Buffer } from 'node:buffer';
+import { execFile, spawn } from "node:child_process";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { Buffer } from "node:buffer";
 
 const execFileAsync = promisify(execFile);
 
@@ -15,7 +15,11 @@ const execFileAsync = promisify(execFile);
 export async function getRepoRoot() {
   try {
     const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-    const { stdout } = await execFileAsync('git', ['rev-parse', '--show-toplevel'], { cwd: scriptDir });
+    const { stdout } = await execFileAsync(
+      "git",
+      ["rev-parse", "--show-toplevel"],
+      { cwd: scriptDir },
+    );
     if (stdout && stdout.trim()) {
       return stdout.trim();
     }
@@ -26,7 +30,7 @@ export async function getRepoRoot() {
   let current = path.dirname(fileURLToPath(import.meta.url));
   while (current !== path.dirname(current)) {
     try {
-      await fs.stat(path.join(current, '.git'));
+      await fs.stat(path.join(current, ".git"));
       return current;
     } catch {
       current = path.dirname(current);
@@ -60,14 +64,18 @@ export async function fileExists(targetPath) {
  * @param {object} [options.env] - Additional environment variables
  * @returns {Promise<{success: boolean, code: number, stdout: string, stderr: string}>}
  */
-export function runCommand(command, args, { cwd, stdio = 'inherit', env = {} } = {}) {
+export function runCommand(
+  command,
+  args,
+  { cwd, stdio = "inherit", env = {} } = {},
+) {
   return new Promise((resolve) => {
     const child = spawn(command, args, {
       cwd,
       stdio,
       env: {
         ...process.env,
-        NO_COLOR: process.env.NO_COLOR || '1',
+        NO_COLOR: process.env.NO_COLOR || "1",
         ...env,
       },
     });
@@ -76,19 +84,19 @@ export function runCommand(command, args, { cwd, stdio = 'inherit', env = {} } =
     const stderrChunks = [];
 
     if (child.stdout) {
-      child.stdout.on('data', (data) => {
+      child.stdout.on("data", (data) => {
         stdoutChunks.push(Buffer.isBuffer(data) ? data : Buffer.from(data));
       });
     }
     if (child.stderr) {
-      child.stderr.on('data', (data) => {
+      child.stderr.on("data", (data) => {
         stderrChunks.push(Buffer.isBuffer(data) ? data : Buffer.from(data));
       });
     }
 
     let isResolved = false;
 
-    child.once('close', (code) => {
+    child.once("close", (code) => {
       if (isResolved) {
         return;
       }
@@ -96,12 +104,12 @@ export function runCommand(command, args, { cwd, stdio = 'inherit', env = {} } =
       resolve({
         success: code === 0,
         code: code ?? 1,
-        stdout: Buffer.concat(stdoutChunks).toString('utf8'),
-        stderr: Buffer.concat(stderrChunks).toString('utf8'),
+        stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+        stderr: Buffer.concat(stderrChunks).toString("utf8"),
       });
     });
 
-    child.once('error', (err) => {
+    child.once("error", (err) => {
       if (isResolved) {
         return;
       }
@@ -109,7 +117,7 @@ export function runCommand(command, args, { cwd, stdio = 'inherit', env = {} } =
       resolve({
         success: false,
         code: 1,
-        stdout: Buffer.concat(stdoutChunks).toString('utf8'),
+        stdout: Buffer.concat(stdoutChunks).toString("utf8"),
         stderr: err?.message || String(err),
       });
     });

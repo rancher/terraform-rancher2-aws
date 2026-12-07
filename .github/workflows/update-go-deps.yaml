@@ -2,14 +2,14 @@ name: Update Go Dependencies
 
 on:
   schedule:
-    - cron: '0 0 * * 1' # Run weekly on Mondays at 00:00
+    - cron: "0 0 * * 1" # Run weekly on Mondays at 00:00
   workflow_dispatch: # Allow manual triggering
 
 permissions: {}
 
 jobs:
   update-deps:
-    name: 'Update Deps'
+    name: "Update Deps"
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/rancher/ci-image/nix:20260603-18

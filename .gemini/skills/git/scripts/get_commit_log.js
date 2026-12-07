@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { simpleGit } from 'simple-git';
+import { simpleGit } from "simple-git";
 /**
  * Gets concise commit log for current branch or specific file/branch.
  * @param {object} [params]
@@ -9,7 +9,12 @@ import { simpleGit } from 'simple-git';
  * @param {string} [params.branch]
  * @returns {Promise<Array<{hash: string, message: string, date: string}>>}
  */
-export async function getCommitLog({ git = simpleGit(), limit = 5, file, branch } = {}) {
+export async function getCommitLog({
+  git = simpleGit(),
+  limit = 5,
+  file,
+  branch,
+} = {}) {
   try {
     const options = { maxCount: limit };
     if (file) {
@@ -47,32 +52,32 @@ export function parseCommitLogOptions(args = []) {
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if ((arg === '-n' || arg === '--limit') && i + 1 < args.length) {
+    if ((arg === "-n" || arg === "--limit") && i + 1 < args.length) {
       const parsed = parseInt(args[++i], 10);
       if (!isNaN(parsed) && parsed > 0) {
         limit = parsed;
       }
-    } else if (arg.startsWith('-n=') || arg.startsWith('--limit=')) {
-      const parsed = parseInt(arg.slice(arg.indexOf('=') + 1), 10);
+    } else if (arg.startsWith("-n=") || arg.startsWith("--limit=")) {
+      const parsed = parseInt(arg.slice(arg.indexOf("=") + 1), 10);
       if (!isNaN(parsed) && parsed > 0) {
         limit = parsed;
       }
-    } else if ((arg === '-f' || arg === '--file') && i + 1 < args.length) {
+    } else if ((arg === "-f" || arg === "--file") && i + 1 < args.length) {
       file = args[++i];
-    } else if (arg.startsWith('-f=') || arg.startsWith('--file=')) {
-      file = arg.slice(arg.indexOf('=') + 1);
-    } else if ((arg === '-b' || arg === '--branch') && i + 1 < args.length) {
+    } else if (arg.startsWith("-f=") || arg.startsWith("--file=")) {
+      file = arg.slice(arg.indexOf("=") + 1);
+    } else if ((arg === "-b" || arg === "--branch") && i + 1 < args.length) {
       branch = args[++i];
-    } else if (arg.startsWith('-b=') || arg.startsWith('--branch=')) {
-      branch = arg.slice(arg.indexOf('=') + 1);
+    } else if (arg.startsWith("-b=") || arg.startsWith("--branch=")) {
+      branch = arg.slice(arg.indexOf("=") + 1);
     } else if (/^\d+$/.test(arg)) {
       const parsed = parseInt(arg, 10);
       if (!isNaN(parsed) && parsed > 0) {
         limit = parsed;
       }
-    } else if (!file && (arg.includes('/') || arg.includes('.'))) {
+    } else if (!file && (arg.includes("/") || arg.includes("."))) {
       file = arg;
-    } else if (!branch && !arg.startsWith('-')) {
+    } else if (!branch && !arg.startsWith("-")) {
       branch = arg;
     }
   }
@@ -113,7 +118,7 @@ Options:
 
 async function main() {
   const rawArgs = process.argv.slice(2);
-  if (rawArgs.includes('-h') || rawArgs.includes('--help')) {
+  if (rawArgs.includes("-h") || rawArgs.includes("--help")) {
     printHelp();
     process.exit(0);
   }
@@ -123,11 +128,15 @@ async function main() {
   try {
     const commits = await getCommitLog({ limit, file, branch });
     if (commits.length === 0) {
-      console.log('No commits found on current branch.');
+      console.log("No commits found on current branch.");
       return;
     }
 
-    const scopeDesc = file ? ` for file '${file}'` : branch ? ` for branch '${branch}'` : '';
+    const scopeDesc = file
+      ? ` for file '${file}'`
+      : branch
+        ? ` for branch '${branch}'`
+        : "";
     console.log(`=== Last ${commits.length} Commit(s)${scopeDesc} ===`);
     for (const c of commits) {
       console.log(`${c.hash} ${c.message}`);
@@ -138,6 +147,9 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ''))) {
+if (
+  process.argv[1] &&
+  import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ""))
+) {
   main();
 }

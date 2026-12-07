@@ -49,7 +49,7 @@ while [[ $# -gt 0 ]]; do
       LIST_ONLY=true
       shift
       ;;
-    -json|--json)
+    -json | --json)
       OUTPUT_JSON=true
       shift
       ;;
@@ -57,15 +57,15 @@ while [[ $# -gt 0 ]]; do
       CLEANUP_ALL=true
       shift
       ;;
-    -r|--region)
+    -r | --region)
       AWS_REGION="$2"
       shift 2
       ;;
-    -o|--owner)
+    -o | --owner)
       OWNER="$2"
       shift 2
       ;;
-    -h|--help)
+    -h | --help)
       show_help
       exit 0
       ;;
@@ -152,7 +152,7 @@ discover_leftover_resources() {
   local output_file="$1"
   local tmp_items_file
   tmp_items_file=$(mktemp)
-  echo "[]" > "${tmp_items_file}"
+  echo "[]" >"${tmp_items_file}"
 
   local pagination_token=""
 
@@ -180,7 +180,7 @@ discover_leftover_resources() {
     if [[ -n "${page_items}" && "${page_items}" != "[]" ]]; then
       local merged
       merged=$(jq -s '.[0] + .[1]' "${tmp_items_file}" <(echo "${page_items}"))
-      echo "${merged}" > "${tmp_items_file}"
+      echo "${merged}" >"${tmp_items_file}"
     fi
 
     pagination_token=$(echo "${response}" | jq -r '.PaginationToken // empty' 2>/dev/null || true)
@@ -220,20 +220,20 @@ discover_leftover_resources() {
           fi
         fi
       fi
-    done <<< "${cert_names}"
+    done <<<"${cert_names}"
 
     if [[ "${iam_certs}" != "[]" ]]; then
       local merged
       merged=$(jq -s '.[0] + .[1]' "${tmp_items_file}" <(echo "${iam_certs}"))
-      echo "${merged}" > "${tmp_items_file}"
+      echo "${merged}" >"${tmp_items_file}"
     fi
   fi
 
   # Filter to existing resources
-  echo "[]" > "${output_file}"
+  echo "[]" >"${output_file}"
   local item_count
   item_count=$(jq 'length' "${tmp_items_file}")
-  for (( i=0; i<item_count; i++ )); do
+  for ((i = 0; i < item_count; i++)); do
     local item
     item=$(jq -c ".[$i]" "${tmp_items_file}")
     local arn
@@ -244,7 +244,7 @@ discover_leftover_resources() {
       item_with_exists=$(echo "${item}" | jq '. + {Exists: true}')
       local merged
       merged=$(jq -s '.[0] + [.[1]]' "${output_file}" <(echo "${item_with_exists}"))
-      echo "${merged}" > "${output_file}"
+      echo "${merged}" >"${output_file}"
     fi
   done
 
@@ -325,12 +325,12 @@ cleanup_single_id() {
       echo "   removing s3 bucket $b_id..."
       echo "   clearing out versions..."
       while read -r v; do
-        if [ -z "$v" ]; then continue; fi;
-        aws s3api delete-object --bucket "$b_id" --key "tfstate" --version-id="$v" > /dev/null 2>&1 || true
+        if [ -z "$v" ]; then continue; fi
+        aws s3api delete-object --bucket "$b_id" --key "tfstate" --version-id="$v" >/dev/null 2>&1 || true
       done <<<"$(aws s3api list-object-versions --bucket "$b_id" 2>/dev/null | jq -r '.DeleteMarkers[]?.VersionId' || true)"
       while read -r v; do
-        if [ -z "$v" ]; then continue; fi;
-        aws s3api delete-object --bucket "$b_id" --key "tfstate" --version-id="$v" > /dev/null 2>&1 || true
+        if [ -z "$v" ]; then continue; fi
+        aws s3api delete-object --bucket "$b_id" --key "tfstate" --version-id="$v" >/dev/null 2>&1 || true
       done <<<"$(aws s3api list-object-versions --bucket "$b_id" 2>/dev/null | jq -r '.Versions[]?.VersionId' || true)"
       echo "   removing bucket..."
       aws s3 rb "s3://$b_id" --force >/dev/null 2>&1 || true
@@ -376,15 +376,15 @@ cleanup_single_id() {
       fi
       if [ "$vol_state" = "in-use" ]; then
         echo "   detaching in-use volume $vol_id..."
-        aws ec2 detach-volume --volume-id "$vol_id" --region "$vol_region" --force > /dev/null 2>&1 || true
+        aws ec2 detach-volume --volume-id "$vol_id" --region "$vol_region" --force >/dev/null 2>&1 || true
         aws ec2 wait volume-available --volume-ids "$vol_id" --region "$vol_region" 2>/dev/null || sleep 5
       fi
       echo "   deleting ec2 volume $vol_id..."
-      aws ec2 delete-volume --volume-id "$vol_id" --region "$vol_region" > /dev/null 2>&1 || true
-    done <<<"$( {
-      aws resourcegroupstaggingapi get-resources --no-cli-pager --region "$AWS_REGION" --resource-type-filters "ec2:volume" --tag-filters "Key=Id,Values=$IDENTIFIER" | jq -r '.ResourceTagMappingList[]?.ResourceARN';
-      aws resourcegroupstaggingapi get-resources --no-cli-pager --region "$AWS_REGION" --resource-type-filters "ec2:volume" --tag-filters "Key=ID,Values=$IDENTIFIER" | jq -r '.ResourceTagMappingList[]?.ResourceARN';
-    } | sort -u )"
+      aws ec2 delete-volume --volume-id "$vol_id" --region "$vol_region" >/dev/null 2>&1 || true
+    done <<<"$({
+      aws resourcegroupstaggingapi get-resources --no-cli-pager --region "$AWS_REGION" --resource-type-filters "ec2:volume" --tag-filters "Key=Id,Values=$IDENTIFIER" | jq -r '.ResourceTagMappingList[]?.ResourceARN'
+      aws resourcegroupstaggingapi get-resources --no-cli-pager --region "$AWS_REGION" --resource-type-filters "ec2:volume" --tag-filters "Key=ID,Values=$IDENTIFIER" | jq -r '.ResourceTagMappingList[]?.ResourceARN'
+    } | sort -u)"
     sleep $((attempts * 10))
     attempts=$((attempts + 1))
   done
@@ -419,11 +419,11 @@ cleanup_single_id() {
       fi
 
       echo "   deleting orphaned internet gateway $igw_id..."
-      aws ec2 delete-internet-gateway --internet-gateway-id "$igw_id" --region "$igw_region" > /dev/null 2>&1 || true
-    done <<<"$( {
-      aws resourcegroupstaggingapi get-resources --no-cli-pager --region "$AWS_REGION" --resource-type-filters "ec2:internet-gateway" --tag-filters "Key=Id,Values=$IDENTIFIER" | jq -r '.ResourceTagMappingList[]?.ResourceARN';
-      aws resourcegroupstaggingapi get-resources --no-cli-pager --region "$AWS_REGION" --resource-type-filters "ec2:internet-gateway" --tag-filters "Key=ID,Values=$IDENTIFIER" | jq -r '.ResourceTagMappingList[]?.ResourceARN';
-    } | sort -u )"
+      aws ec2 delete-internet-gateway --internet-gateway-id "$igw_id" --region "$igw_region" >/dev/null 2>&1 || true
+    done <<<"$({
+      aws resourcegroupstaggingapi get-resources --no-cli-pager --region "$AWS_REGION" --resource-type-filters "ec2:internet-gateway" --tag-filters "Key=Id,Values=$IDENTIFIER" | jq -r '.ResourceTagMappingList[]?.ResourceARN'
+      aws resourcegroupstaggingapi get-resources --no-cli-pager --region "$AWS_REGION" --resource-type-filters "ec2:internet-gateway" --tag-filters "Key=ID,Values=$IDENTIFIER" | jq -r '.ResourceTagMappingList[]?.ResourceARN'
+    } | sort -u)"
     sleep $((attempts * 10))
     attempts=$((attempts + 1))
   done
@@ -436,7 +436,7 @@ cleanup_single_id() {
       if [ -z "$name" ]; then
         continue
       fi
-      if aws iam list-server-certificate-tags --server-certificate-name "$name" 2>/dev/null | jq -e --arg ID "$IDENTIFIER" '.Tags[] | select((.Key=="Id" or .Key=="ID") and (.Value | contains($ID)))' > /dev/null 2>&1; then
+      if aws iam list-server-certificate-tags --server-certificate-name "$name" 2>/dev/null | jq -e --arg ID "$IDENTIFIER" '.Tags[] | select((.Key=="Id" or .Key=="ID") and (.Value | contains($ID)))' >/dev/null 2>&1; then
         echo "   removing iam server certificate $name..."
         aws iam delete-server-certificate --server-certificate-name "$name" >/dev/null 2>&1 || true
       fi
@@ -454,11 +454,11 @@ cleanup_single_id() {
         continue
       fi
       echo "   removing load balancer target group $arn..."
-      aws elbv2 delete-target-group --target-group-arn "$arn" --region "$AWS_REGION" >/dev/null 2>&1 || true;
-    done <<<"$( {
-      aws resourcegroupstaggingapi get-resources --no-cli-pager --region "$AWS_REGION" --resource-type-filters "elasticloadbalancing:targetgroup" --tag-filters "Key=Id,Values=$IDENTIFIER" | jq -r '.ResourceTagMappingList[]?.ResourceARN';
-      aws resourcegroupstaggingapi get-resources --no-cli-pager --region "$AWS_REGION" --resource-type-filters "elasticloadbalancing:targetgroup" --tag-filters "Key=ID,Values=$IDENTIFIER" | jq -r '.ResourceTagMappingList[]?.ResourceARN';
-    } | sort -u )"
+      aws elbv2 delete-target-group --target-group-arn "$arn" --region "$AWS_REGION" >/dev/null 2>&1 || true
+    done <<<"$({
+      aws resourcegroupstaggingapi get-resources --no-cli-pager --region "$AWS_REGION" --resource-type-filters "elasticloadbalancing:targetgroup" --tag-filters "Key=Id,Values=$IDENTIFIER" | jq -r '.ResourceTagMappingList[]?.ResourceARN'
+      aws resourcegroupstaggingapi get-resources --no-cli-pager --region "$AWS_REGION" --resource-type-filters "elasticloadbalancing:targetgroup" --tag-filters "Key=ID,Values=$IDENTIFIER" | jq -r '.ResourceTagMappingList[]?.ResourceARN'
+    } | sort -u)"
     sleep $((attempts * 10))
     attempts=$((attempts + 1))
   done
@@ -485,7 +485,7 @@ cleanup_single_id() {
         echo "   removing route 53 record $record_name of type $record_type from zone $hz..."
         local change_batch
         change_batch=$(jq -n --argjson rec "$record" '{"Changes": [{"Action": "DELETE", "ResourceRecordSet": $rec}]}')
-        aws route53 change-resource-record-sets --hosted-zone-id "$hz" --change-batch "$change_batch" > /dev/null 2>&1 || true
+        aws route53 change-resource-record-sets --hosted-zone-id "$hz" --change-batch "$change_batch" >/dev/null 2>&1 || true
       done <<<"$(aws route53 list-resource-record-sets --hosted-zone-id "$hz" 2>/dev/null | jq -c --arg ID "$LOWER_IDENTIFIER" '.ResourceRecordSets[]? | select(.Name | contains($ID))' || true)"
     done <<<"$(aws route53 list-hosted-zones --no-cli-pager 2>/dev/null | jq -r '.HostedZones[]?.Id' || true)"
     sleep $((attempts * 10))

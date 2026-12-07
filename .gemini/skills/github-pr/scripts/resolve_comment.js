@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { getCurrentPRNumber, getOctokit, getRepoDetails } from './auth.js';
-import { findPR } from './find_pr.js';
-import { readComments } from './read_comments.js';
+import { getCurrentPRNumber, getOctokit, getRepoDetails } from "./auth.js";
+import { findPR } from "./find_pr.js";
+import { readComments } from "./read_comments.js";
 
 const RESOLVE_THREAD_MUTATION = `
 mutation($threadId: ID!) {
@@ -36,19 +36,31 @@ mutation($threadId: ID!) {
  * @param {boolean} [params.unresolve=false] - Whether to unresolve instead of resolve
  * @returns {Promise<{id: string, isResolved: boolean}>}
  */
-export async function resolveThread({ octokit, threadId, owner, repo, prNumber, unresolve = false }) {
+export async function resolveThread({
+  octokit,
+  threadId,
+  owner,
+  repo,
+  prNumber,
+  unresolve = false,
+}) {
   if (!threadId) {
-    throw new Error('Missing thread ID.');
+    throw new Error("Missing thread ID.");
   }
 
   let targetThreadId = String(threadId).trim();
 
   // If a numeric comment ID was provided (e.g. 1001 or #1001), find its matching review thread
   if (/^#?\d+$/.test(targetThreadId)) {
-    const numericCommentId = parseInt(targetThreadId.replace(/^#/, ''), 10);
+    const numericCommentId = parseInt(targetThreadId.replace(/^#/, ""), 10);
     let resolvedPrNumber = prNumber;
 
-    if (!resolvedPrNumber && owner && repo && octokit.rest?.pulls?.getReviewComment) {
+    if (
+      !resolvedPrNumber &&
+      owner &&
+      repo &&
+      octokit.rest?.pulls?.getReviewComment
+    ) {
       try {
         const { data: comment } = await octokit.rest.pulls.getReviewComment({
           owner,
@@ -56,7 +68,7 @@ export async function resolveThread({ octokit, threadId, owner, repo, prNumber, 
           comment_id: numericCommentId,
         });
         if (comment.pull_request_url) {
-          const parts = comment.pull_request_url.split('/');
+          const parts = comment.pull_request_url.split("/");
           const extractedPr = parseInt(parts[parts.length - 1], 10);
           if (!isNaN(extractedPr)) {
             resolvedPrNumber = extractedPr;
@@ -72,24 +84,39 @@ export async function resolveThread({ octokit, threadId, owner, repo, prNumber, 
         `Cannot resolve numeric comment ID #${numericCommentId} without owner, repo, and prNumber to locate thread.`,
       );
     }
-    const { reviewThreads } = await readComments({ octokit, owner, repo, prNumber: resolvedPrNumber });
+    const { reviewThreads } = await readComments({
+      octokit,
+      owner,
+      repo,
+      prNumber: resolvedPrNumber,
+    });
     const matchingThread = reviewThreads.find(
-      (t) => t.id && t.comments?.nodes?.some((c) => c.databaseId === numericCommentId),
+      (t) =>
+        t.id &&
+        t.comments?.nodes?.some((c) => c.databaseId === numericCommentId),
     );
     if (!matchingThread) {
-      throw new Error(`No review thread found containing comment #${numericCommentId} on PR #${resolvedPrNumber}.`);
+      throw new Error(
+        `No review thread found containing comment #${numericCommentId} on PR #${resolvedPrNumber}.`,
+      );
     }
     targetThreadId = matchingThread.id;
   }
 
-  const mutation = unresolve ? UNRESOLVE_THREAD_MUTATION : RESOLVE_THREAD_MUTATION;
+  const mutation = unresolve
+    ? UNRESOLVE_THREAD_MUTATION
+    : RESOLVE_THREAD_MUTATION;
   const response = await octokit.graphql(mutation, {
     threadId: targetThreadId,
   });
 
-  const thread = response.unresolveReviewThread?.thread || response.resolveReviewThread?.thread;
+  const thread =
+    response.unresolveReviewThread?.thread ||
+    response.resolveReviewThread?.thread;
   if (!thread) {
-    throw new Error(`Failed to ${unresolve ? 'unresolve' : 'resolve'} review thread ${targetThreadId}.`);
+    throw new Error(
+      `Failed to ${unresolve ? "unresolve" : "resolve"} review thread ${targetThreadId}.`,
+    );
   }
 
   return thread;
@@ -107,24 +134,24 @@ export function parseResolveArgs(args = []) {
   if (!args || args.length === 0) {
     return { unresolve: false };
   }
-  const unresolve = args.includes('--unresolve');
-  const cleanArgs = args.filter((a) => a !== '--unresolve');
+  const unresolve = args.includes("--unresolve");
+  const cleanArgs = args.filter((a) => a !== "--unresolve");
 
-  const isUrl = (v) => /\/pull\/(\d+)/.test(String(v || ''));
-  const isNum = (v) => /^#?\d+$/.test(String(v || '').trim()) || isUrl(v);
+  const isUrl = (v) => /\/pull\/(\d+)/.test(String(v || ""));
+  const isNum = (v) => /^#?\d+$/.test(String(v || "").trim()) || isUrl(v);
   const toNum = (v) => {
     const s = String(v).trim();
     const urlMatch = s.match(/\/pull\/(\d+)/);
     if (urlMatch) {
       return parseInt(urlMatch[1], 10);
     }
-    return parseInt(s.replace(/^#/, ''), 10);
+    return parseInt(s.replace(/^#/, ""), 10);
   };
 
   let prNumber;
   let prTarget;
 
-  const prIndex = cleanArgs.findIndex((a) => a === '-p' || a === '--pr');
+  const prIndex = cleanArgs.findIndex((a) => a === "-p" || a === "--pr");
   if (prIndex !== -1 && prIndex + 1 < cleanArgs.length) {
     const rawPr = cleanArgs[prIndex + 1];
     prTarget = rawPr;
@@ -136,7 +163,7 @@ export function parseResolveArgs(args = []) {
     return {
       threadId: cleanArgs[0],
       prNumber,
-      prTarget: prTarget || 'current',
+      prTarget: prTarget || "current",
       unresolve,
     };
   }
@@ -152,20 +179,30 @@ export function parseResolveArgs(args = []) {
     return {
       threadId: arg1,
       prNumber: undefined,
-      prTarget: 'current',
+      prTarget: "current",
       unresolve,
     };
   }
 
-  if (arg1 === 'current') {
-    return { threadId: arg2, prNumber: undefined, prTarget: 'current', unresolve };
+  if (arg1 === "current") {
+    return {
+      threadId: arg2,
+      prNumber: undefined,
+      prTarget: "current",
+      unresolve,
+    };
   }
-  if (arg2 === 'current') {
-    return { threadId: arg1, prNumber: undefined, prTarget: 'current', unresolve };
+  if (arg2 === "current") {
+    return {
+      threadId: arg1,
+      prNumber: undefined,
+      prTarget: "current",
+      unresolve,
+    };
   }
 
-  const isArg1Thread = String(arg1).startsWith('PRRT_');
-  const isArg2Thread = String(arg2).startsWith('PRRT_');
+  const isArg1Thread = String(arg1).startsWith("PRRT_");
+  const isArg2Thread = String(arg2).startsWith("PRRT_");
 
   if (isArg1Thread) {
     return {
@@ -190,36 +227,71 @@ export function parseResolveArgs(args = []) {
     const num2 = toNum(arg2);
 
     if (isUrl(arg1) && !isUrl(arg2)) {
-      return { threadId: num2, prNumber: num1, prTarget: String(num1), unresolve };
+      return {
+        threadId: num2,
+        prNumber: num1,
+        prTarget: String(num1),
+        unresolve,
+      };
     }
     if (isUrl(arg2) && !isUrl(arg1)) {
-      return { threadId: num1, prNumber: num2, prTarget: String(num2), unresolve };
+      return {
+        threadId: num1,
+        prNumber: num2,
+        prTarget: String(num2),
+        unresolve,
+      };
     }
 
-    const isArg1Hash = String(arg1).startsWith('#');
-    const isArg2Hash = String(arg2).startsWith('#');
+    const isArg1Hash = String(arg1).startsWith("#");
+    const isArg2Hash = String(arg2).startsWith("#");
     if (isArg1Hash && !isArg2Hash) {
-      return { threadId: num2, prNumber: num1, prTarget: String(num1), unresolve };
+      return {
+        threadId: num2,
+        prNumber: num1,
+        prTarget: String(num1),
+        unresolve,
+      };
     }
     if (isArg2Hash && !isArg1Hash) {
-      return { threadId: num1, prNumber: num2, prTarget: String(num2), unresolve };
+      return {
+        threadId: num1,
+        prNumber: num2,
+        prTarget: String(num2),
+        unresolve,
+      };
     }
 
     // In GitHub, global comment IDs are significantly higher than repository PR numbers.
     // If one is greater than the other, the larger is the comment ID and the smaller is the PR number.
     if (num1 > num2) {
-      return { threadId: num1, prNumber: num2, prTarget: String(num2), unresolve };
+      return {
+        threadId: num1,
+        prNumber: num2,
+        prTarget: String(num2),
+        unresolve,
+      };
     } else if (num2 > num1) {
-      return { threadId: num2, prNumber: num1, prTarget: String(num1), unresolve };
+      return {
+        threadId: num2,
+        prNumber: num1,
+        prTarget: String(num1),
+        unresolve,
+      };
     }
 
-    return { threadId: num1, prNumber: num2, prTarget: String(num2), unresolve };
+    return {
+      threadId: num1,
+      prNumber: num2,
+      prTarget: String(num2),
+      unresolve,
+    };
   }
 
   return {
     threadId: arg1,
     prNumber: isNum(arg2) ? toNum(arg2) : undefined,
-    prTarget: arg2 || 'current',
+    prTarget: arg2 || "current",
     unresolve,
   };
 }
@@ -248,16 +320,25 @@ Environment Variables:
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.includes('-h') || args.includes('--help')) {
+  if (args.includes("-h") || args.includes("--help")) {
     printHelp();
     process.exit(0);
   }
 
-  const { threadId, prNumber: parsedPr, prTarget, unresolve } = parseResolveArgs(args);
+  const {
+    threadId,
+    prNumber: parsedPr,
+    prTarget,
+    unresolve,
+  } = parseResolveArgs(args);
 
   if (!threadId) {
-    console.error('Usage: resolve_comment.js <thread_id_or_comment_id> [pr_number] [--unresolve]');
-    console.error('   or: resolve_comment.js [pr_number_or_current] <thread_id_or_comment_id> [--unresolve]');
+    console.error(
+      "Usage: resolve_comment.js <thread_id_or_comment_id> [pr_number] [--unresolve]",
+    );
+    console.error(
+      "   or: resolve_comment.js [pr_number_or_current] <thread_id_or_comment_id> [--unresolve]",
+    );
     process.exit(1);
   }
 
@@ -270,7 +351,7 @@ async function main() {
     const details = await getRepoDetails();
     owner = details.owner;
     repo = details.repo;
-    if (!prNumber && prTarget && prTarget !== 'current') {
+    if (!prNumber && prTarget && prTarget !== "current") {
       try {
         const pr = await findPR({ octokit, owner, repo, target: prTarget });
         prNumber = pr?.number;
@@ -282,7 +363,7 @@ async function main() {
       prNumber = await getCurrentPRNumber(octokit, { owner, repo });
     }
     if (!prNumber) {
-      const numericCommentId = parseInt(String(threadId).replace(/^#/, ''), 10);
+      const numericCommentId = parseInt(String(threadId).replace(/^#/, ""), 10);
       try {
         const { data: comment } = await octokit.rest.pulls.getReviewComment({
           owner,
@@ -290,7 +371,7 @@ async function main() {
           comment_id: numericCommentId,
         });
         if (comment.pull_request_url) {
-          const parts = comment.pull_request_url.split('/');
+          const parts = comment.pull_request_url.split("/");
           const extractedPr = parseInt(parts[parts.length - 1], 10);
           if (!isNaN(extractedPr)) {
             prNumber = extractedPr;
@@ -303,10 +384,17 @@ async function main() {
   }
 
   try {
-    const thread = await resolveThread({ octokit, threadId, owner, repo, prNumber, unresolve });
-    const actionDesc = unresolve ? 'unresolved' : 'resolved';
+    const thread = await resolveThread({
+      octokit,
+      threadId,
+      owner,
+      repo,
+      prNumber,
+      unresolve,
+    });
+    const actionDesc = unresolve ? "unresolved" : "resolved";
     console.log(
-      `✅ Successfully ${actionDesc} review thread ${thread.id} (Status: ${thread.isResolved ? 'RESOLVED' : 'UNRESOLVED'}).`,
+      `✅ Successfully ${actionDesc} review thread ${thread.id} (Status: ${thread.isResolved ? "RESOLVED" : "UNRESOLVED"}).`,
     );
   } catch (err) {
     console.error(`❌ Error resolving thread: ${err.message}`);
@@ -314,6 +402,9 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ''))) {
+if (
+  process.argv[1] &&
+  import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ""))
+) {
   main();
 }

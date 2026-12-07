@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { getCurrentPRNumber, getOctokit, getRepoDetails } from './auth.js';
-import { findPR } from './find_pr.js';
+import { getCurrentPRNumber, getOctokit, getRepoDetails } from "./auth.js";
+import { findPR } from "./find_pr.js";
 
 const ADD_THREAD_REPLY_MUTATION = `
 mutation($threadId: ID!, $body: String!) {
@@ -25,28 +25,45 @@ mutation($threadId: ID!, $body: String!) {
  * @param {string} params.body
  * @returns {Promise<object>}
  */
-export async function replyComment({ octokit, owner, repo, prNumber, commentId, body }) {
+export async function replyComment({
+  octokit,
+  owner,
+  repo,
+  prNumber,
+  commentId,
+  body,
+}) {
   if (!commentId) {
-    throw new Error('Missing comment ID.');
+    throw new Error("Missing comment ID.");
   }
   if (!body || !body.trim()) {
-    throw new Error('Reply body cannot be empty.');
+    throw new Error("Reply body cannot be empty.");
   }
 
   // If a GraphQL review thread ID is provided (e.g. PRRT_...), use addPullRequestReviewThreadReply mutation
-  if (typeof commentId === 'string' && commentId.startsWith('PRRT_')) {
+  if (typeof commentId === "string" && commentId.startsWith("PRRT_")) {
     const response = await octokit.graphql(ADD_THREAD_REPLY_MUTATION, {
       threadId: commentId,
       body,
     });
-    const created = response.resolveReviewThread?.thread || response.addPullRequestReviewThreadReply?.comment;
-    return { type: 'thread_reply', data: created };
+    const created =
+      response.resolveReviewThread?.thread ||
+      response.addPullRequestReviewThreadReply?.comment;
+    return { type: "thread_reply", data: created };
   }
 
-  const numericCommentId = typeof commentId === 'string' ? parseInt(commentId.replace(/^#/, ''), 10) : commentId;
+  const numericCommentId =
+    typeof commentId === "string"
+      ? parseInt(commentId.replace(/^#/, ""), 10)
+      : commentId;
   let targetPrNumber = prNumber;
 
-  if (!targetPrNumber && owner && repo && octokit.rest?.pulls?.getReviewComment) {
+  if (
+    !targetPrNumber &&
+    owner &&
+    repo &&
+    octokit.rest?.pulls?.getReviewComment
+  ) {
     try {
       const { data: comment } = await octokit.rest.pulls.getReviewComment({
         owner,
@@ -54,7 +71,7 @@ export async function replyComment({ octokit, owner, repo, prNumber, commentId, 
         comment_id: numericCommentId,
       });
       if (comment.pull_request_url) {
-        const parts = comment.pull_request_url.split('/');
+        const parts = comment.pull_request_url.split("/");
         const extractedPr = parseInt(parts[parts.length - 1], 10);
         if (!isNaN(extractedPr)) {
           targetPrNumber = extractedPr;
@@ -69,7 +86,7 @@ export async function replyComment({ octokit, owner, repo, prNumber, commentId, 
             comment_id: numericCommentId,
           });
           if (issueComment.issue_url) {
-            const parts = issueComment.issue_url.split('/');
+            const parts = issueComment.issue_url.split("/");
             const extractedPr = parseInt(parts[parts.length - 1], 10);
             if (!isNaN(extractedPr)) {
               targetPrNumber = extractedPr;
@@ -91,7 +108,7 @@ export async function replyComment({ octokit, owner, repo, prNumber, commentId, 
       comment_id: numericCommentId,
       body,
     });
-    return { type: 'review_reply', data };
+    return { type: "review_reply", data };
   } catch (err) {
     // If not a review comment (404 Not Found), verify if it is an issue comment
     if (err.status === 404) {
@@ -108,7 +125,7 @@ export async function replyComment({ octokit, owner, repo, prNumber, commentId, 
           issue_number: targetPrNumber,
           body: `> In reply to comment #${numericCommentId}\n\n${body}`,
         });
-        return { type: 'issue_reply', data };
+        return { type: "issue_reply", data };
       } catch {
         // Not a valid issue comment either; throw the original error
         throw err;
@@ -138,23 +155,24 @@ export function parseReplyArgs(args) {
   let commentId;
   let body;
 
-  const isUrl = (v) => /\/pull\/(\d+)/.test(String(v || ''));
-  const isNum = (v) => /^#?\d+$/.test(String(v || '').trim()) || isUrl(v);
+  const isUrl = (v) => /\/pull\/(\d+)/.test(String(v || ""));
+  const isNum = (v) => /^#?\d+$/.test(String(v || "").trim()) || isUrl(v);
   const toNum = (v) => {
     const s = String(v).trim();
     const urlMatch = s.match(/\/pull\/(\d+)/);
     if (urlMatch) {
       return parseInt(urlMatch[1], 10);
     }
-    return parseInt(s.replace(/^#/, ''), 10);
+    return parseInt(s.replace(/^#/, ""), 10);
   };
-  const isRef = (v) => isNum(v) || String(v || '').startsWith('PRRT_');
-  const toRef = (v) => (String(v || '').startsWith('PRRT_') ? String(v).trim() : toNum(v));
+  const isRef = (v) => isNum(v) || String(v || "").startsWith("PRRT_");
+  const toRef = (v) =>
+    String(v || "").startsWith("PRRT_") ? String(v).trim() : toNum(v);
 
   let cleanArgs = [...args];
   let explicitBody = null;
 
-  const prIndex = cleanArgs.findIndex((a) => a === '-p' || a === '--pr');
+  const prIndex = cleanArgs.findIndex((a) => a === "-p" || a === "--pr");
   if (prIndex !== -1 && prIndex + 1 < cleanArgs.length) {
     const rawPr = cleanArgs[prIndex + 1];
     prTarget = rawPr;
@@ -162,9 +180,9 @@ export function parseReplyArgs(args) {
     cleanArgs.splice(prIndex, 2);
   }
 
-  const mIndex = cleanArgs.findIndex((a) => a === '-m' || a === '--body');
+  const mIndex = cleanArgs.findIndex((a) => a === "-m" || a === "--body");
   if (mIndex !== -1 && mIndex + 1 < cleanArgs.length) {
-    explicitBody = cleanArgs.slice(mIndex + 1).join(' ');
+    explicitBody = cleanArgs.slice(mIndex + 1).join(" ");
     cleanArgs = cleanArgs.slice(0, mIndex);
   }
 
@@ -175,9 +193,9 @@ export function parseReplyArgs(args) {
     } else if (cleanArgs.length >= 2) {
       const c0 = cleanArgs[0];
       const c1 = cleanArgs[1];
-      if (c0 === 'current' && isRef(c1)) {
+      if (c0 === "current" && isRef(c1)) {
         commentId = toRef(c1);
-      } else if (isRef(c0) && c1 === 'current') {
+      } else if (isRef(c0) && c1 === "current") {
         commentId = toRef(c0);
       } else if (isNum(c0) && isNum(c1)) {
         const n0 = toNum(c0);
@@ -195,10 +213,10 @@ export function parseReplyArgs(args) {
           prNumber = n0;
           commentId = n1;
         }
-      } else if (String(c0).startsWith('PRRT_')) {
+      } else if (String(c0).startsWith("PRRT_")) {
         commentId = String(c0).trim();
         prNumber = isNum(c1) ? toNum(c1) : undefined;
-      } else if (String(c1).startsWith('PRRT_')) {
+      } else if (String(c1).startsWith("PRRT_")) {
         commentId = String(c1).trim();
         prNumber = isNum(c0) ? toNum(c0) : undefined;
       } else if (!isRef(c0) && isRef(c1)) {
@@ -211,7 +229,7 @@ export function parseReplyArgs(args) {
       }
     }
     const res = { prNumber, commentId, body };
-    if (prTarget !== undefined && !isNum(prTarget) && prTarget !== 'current') {
+    if (prTarget !== undefined && !isNum(prTarget) && prTarget !== "current") {
       res.prTarget = prTarget;
     }
     return res;
@@ -227,30 +245,44 @@ export function parseReplyArgs(args) {
     const arg1 = cleanArgs[1];
     const lastArg = cleanArgs[cleanArgs.length - 1];
 
-    if (String(arg0).startsWith('PRRT_') && (isNum(arg1) || arg1 === 'current')) {
+    if (
+      String(arg0).startsWith("PRRT_") &&
+      (isNum(arg1) || arg1 === "current")
+    ) {
       commentId = String(arg0).trim();
-      prNumber = arg1 === 'current' ? undefined : toNum(arg1);
-      body = cleanArgs.slice(2).join(' ');
-    } else if (String(arg1).startsWith('PRRT_') && (isNum(arg0) || arg0 === 'current')) {
+      prNumber = arg1 === "current" ? undefined : toNum(arg1);
+      body = cleanArgs.slice(2).join(" ");
+    } else if (
+      String(arg1).startsWith("PRRT_") &&
+      (isNum(arg0) || arg0 === "current")
+    ) {
       commentId = String(arg1).trim();
-      prNumber = arg0 === 'current' ? undefined : toNum(arg0);
-      body = cleanArgs.slice(2).join(' ');
-    } else if (isRef(arg0) && arg1 === 'current') {
+      prNumber = arg0 === "current" ? undefined : toNum(arg0);
+      body = cleanArgs.slice(2).join(" ");
+    } else if (isRef(arg0) && arg1 === "current") {
       commentId = toRef(arg0);
       prNumber = undefined;
-      body = cleanArgs.slice(2).join(' ');
-    } else if (arg0 === 'current' && isRef(arg1)) {
+      body = cleanArgs.slice(2).join(" ");
+    } else if (arg0 === "current" && isRef(arg1)) {
       commentId = toRef(arg1);
       prNumber = undefined;
-      body = cleanArgs.slice(2).join(' ');
-    } else if (isRef(arg0) && String(arg1).startsWith('#') && !String(arg0).startsWith('#')) {
+      body = cleanArgs.slice(2).join(" ");
+    } else if (
+      isRef(arg0) &&
+      String(arg1).startsWith("#") &&
+      !String(arg0).startsWith("#")
+    ) {
       commentId = toRef(arg0);
       prNumber = toNum(arg1);
-      body = cleanArgs.slice(2).join(' ');
-    } else if (String(arg0).startsWith('#') && !String(arg1).startsWith('#') && isRef(arg1)) {
+      body = cleanArgs.slice(2).join(" ");
+    } else if (
+      String(arg0).startsWith("#") &&
+      !String(arg1).startsWith("#") &&
+      isRef(arg1)
+    ) {
       prNumber = toNum(arg0);
       commentId = toRef(arg1);
-      body = cleanArgs.slice(2).join(' ');
+      body = cleanArgs.slice(2).join(" ");
     } else if (isNum(arg0) && isNum(arg1)) {
       const n0 = toNum(arg0);
       const n1 = toNum(arg1);
@@ -267,24 +299,24 @@ export function parseReplyArgs(args) {
         prNumber = n0;
         commentId = n1;
       }
-      body = cleanArgs.slice(2).join(' ');
+      body = cleanArgs.slice(2).join(" ");
     } else if (!isRef(arg0) && isRef(arg1)) {
       prTarget = arg0;
       commentId = toRef(arg1);
       prNumber = isNum(arg0) ? toNum(arg0) : undefined;
-      body = cleanArgs.slice(2).join(' ');
-    } else if (isRef(arg0) && (isNum(lastArg) || lastArg === 'current')) {
+      body = cleanArgs.slice(2).join(" ");
+    } else if (isRef(arg0) && (isNum(lastArg) || lastArg === "current")) {
       commentId = toRef(arg0);
-      body = cleanArgs.slice(1, -1).join(' ');
-      prNumber = lastArg === 'current' ? undefined : toNum(lastArg);
+      body = cleanArgs.slice(1, -1).join(" ");
+      prNumber = lastArg === "current" ? undefined : toNum(lastArg);
     } else if (isRef(arg0)) {
       commentId = toRef(arg0);
-      body = cleanArgs.slice(1).join(' ');
+      body = cleanArgs.slice(1).join(" ");
     }
   }
 
   const res = { prNumber, commentId, body };
-  if (prTarget !== undefined && !isNum(prTarget) && prTarget !== 'current') {
+  if (prTarget !== undefined && !isNum(prTarget) && prTarget !== "current") {
     res.prTarget = prTarget;
   }
   return res;
@@ -316,25 +348,37 @@ Environment Variables:
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.includes('-h') || args.includes('--help')) {
+  if (args.includes("-h") || args.includes("--help")) {
     printHelp();
     process.exit(0);
   }
 
-  const { prNumber: parsedPr, prTarget, commentId, body } = parseReplyArgs(args);
+  const {
+    prNumber: parsedPr,
+    prTarget,
+    commentId,
+    body,
+  } = parseReplyArgs(args);
   let prNumber = parsedPr;
 
   if (!commentId || !body) {
-    console.error('Usage: reply-comment.js <comment_id_or_thread_id> <body> [pr_number_or_current]');
-    console.error('   or: reply-comment.js [pr_number_or_current] <comment_id_or_thread_id> <body>');
+    console.error(
+      "Usage: reply-comment.js <comment_id_or_thread_id> <body> [pr_number_or_current]",
+    );
+    console.error(
+      "   or: reply-comment.js [pr_number_or_current] <comment_id_or_thread_id> <body>",
+    );
     process.exit(1);
   }
 
   const { owner, repo } = await getRepoDetails();
   const octokit = await getOctokit();
 
-  if ((!prNumber || isNaN(prNumber)) && !String(commentId).startsWith('PRRT_')) {
-    if (prTarget && prTarget !== 'current') {
+  if (
+    (!prNumber || isNaN(prNumber)) &&
+    !String(commentId).startsWith("PRRT_")
+  ) {
+    if (prTarget && prTarget !== "current") {
       try {
         const pr = await findPR({ octokit, owner, repo, target: prTarget });
         prNumber = pr?.number;
@@ -347,8 +391,14 @@ async function main() {
     }
   }
 
-  if ((!prNumber || isNaN(prNumber)) && !String(commentId).startsWith('PRRT_')) {
-    const numericCommentId = typeof commentId === 'string' ? parseInt(commentId.replace(/^#/, ''), 10) : commentId;
+  if (
+    (!prNumber || isNaN(prNumber)) &&
+    !String(commentId).startsWith("PRRT_")
+  ) {
+    const numericCommentId =
+      typeof commentId === "string"
+        ? parseInt(commentId.replace(/^#/, ""), 10)
+        : commentId;
     try {
       const { data: comment } = await octokit.rest.pulls.getReviewComment({
         owner,
@@ -356,7 +406,7 @@ async function main() {
         comment_id: numericCommentId,
       });
       if (comment.pull_request_url) {
-        const parts = comment.pull_request_url.split('/');
+        const parts = comment.pull_request_url.split("/");
         const extractedPr = parseInt(parts[parts.length - 1], 10);
         if (!isNaN(extractedPr)) {
           prNumber = extractedPr;
@@ -370,7 +420,7 @@ async function main() {
           comment_id: numericCommentId,
         });
         if (issueComment.issue_url) {
-          const parts = issueComment.issue_url.split('/');
+          const parts = issueComment.issue_url.split("/");
           const extractedPr = parseInt(parts[parts.length - 1], 10);
           if (!isNaN(extractedPr)) {
             prNumber = extractedPr;
@@ -382,8 +432,8 @@ async function main() {
     }
   }
 
-  if (!prNumber && !String(commentId).startsWith('PRRT_')) {
-    console.error('❌ Error: Could not determine target PR number.');
+  if (!prNumber && !String(commentId).startsWith("PRRT_")) {
+    console.error("❌ Error: Could not determine target PR number.");
     process.exit(1);
   }
 
@@ -396,7 +446,7 @@ async function main() {
       commentId,
       body,
     });
-    const targetDesc = String(commentId).startsWith('PRRT_')
+    const targetDesc = String(commentId).startsWith("PRRT_")
       ? `thread ${commentId}`
       : `comment #${commentId} on PR #${prNumber}`;
     console.log(`✅ Successfully replied to ${targetDesc} (${result.type}).`);
@@ -406,6 +456,9 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ''))) {
+if (
+  process.argv[1] &&
+  import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ""))
+) {
   main();
 }

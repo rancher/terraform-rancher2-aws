@@ -1,8 +1,14 @@
 #!/usr/bin/env node
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import fs from "node:fs/promises";
+import path from "node:path";
 
-const DEFAULT_PATTERN = /\b(error|fail|failure|exception|exit status|fatal|panic)\b/i;
+const DEFAULT_PATTERN =
+  /\b(error|fail|failure|exception|exit status|fatal|panic)\b/i;
+
+const ANSI_REGEX = new RegExp(
+  String.fromCharCode(27) + "\\[[0-9;]*[a-zA-Z]",
+  "g",
+);
 
 /**
  * Strips ANSI escape codes from terminal output.
@@ -10,7 +16,7 @@ const DEFAULT_PATTERN = /\b(error|fail|failure|exception|exit status|fatal|panic
  * @returns {string}
  */
 export function stripAnsi(str) {
-  return str ? str.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '') : '';
+  return str ? str.replace(ANSI_REGEX, "") : "";
 }
 
 /**
@@ -21,23 +27,30 @@ export function stripAnsi(str) {
  * @param {number} [params.limit=100]
  * @returns {Promise<Array<{file: string, line: number, text: string}>>}
  */
-export async function searchLogs({ logsDir, pattern = DEFAULT_PATTERN, limit = 100 }) {
+export async function searchLogs({
+  logsDir,
+  pattern = DEFAULT_PATTERN,
+  limit = 100,
+}) {
   let regex;
   if (pattern instanceof RegExp) {
-    regex = new RegExp(pattern.source, pattern.flags.replace(/[gy]/g, ''));
-  } else if (typeof pattern === 'string') {
+    regex = new RegExp(pattern.source, pattern.flags.replace(/[gy]/g, ""));
+  } else if (typeof pattern === "string") {
     const slashMatch = pattern.match(/^\/(.+)\/([a-z]*)$/i);
     if (slashMatch) {
       try {
-        regex = new RegExp(slashMatch[1], slashMatch[2].replace(/[gy]/g, ''));
+        regex = new RegExp(slashMatch[1], slashMatch[2].replace(/[gy]/g, ""));
       } catch {
-        regex = new RegExp(slashMatch[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        regex = new RegExp(
+          slashMatch[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+          "i",
+        );
       }
     } else {
       try {
-        regex = new RegExp(pattern, 'i');
+        regex = new RegExp(pattern, "i");
       } catch {
-        regex = new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        regex = new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
       }
     }
   } else {
@@ -59,8 +72,8 @@ export async function searchLogs({ logsDir, pattern = DEFAULT_PATTERN, limit = 1
         await walk(fullPath);
       } else if (entry.isFile()) {
         try {
-          const content = await fs.readFile(fullPath, 'utf8');
-          const lines = content.split('\n');
+          const content = await fs.readFile(fullPath, "utf8");
+          const lines = content.split("\n");
           for (let i = 0; i < lines.length; i++) {
             if (limit && results.length >= limit) {
               break;
@@ -100,19 +113,19 @@ export function parseSearchArgs(args = []) {
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if ((a === '-n' || a === '--limit') && i + 1 < args.length) {
+    if ((a === "-n" || a === "--limit") && i + 1 < args.length) {
       const parsed = parseInt(args[++i], 10);
       if (!isNaN(parsed) && parsed > 0) {
         limit = parsed;
       }
-    } else if (a.startsWith('-n=') || a.startsWith('--limit=')) {
-      const parsed = parseInt(a.slice(a.indexOf('=') + 1), 10);
+    } else if (a.startsWith("-n=") || a.startsWith("--limit=")) {
+      const parsed = parseInt(a.slice(a.indexOf("=") + 1), 10);
       if (!isNaN(parsed) && parsed > 0) {
         limit = parsed;
       }
-    } else if (!logsDir && !a.startsWith('-')) {
+    } else if (!logsDir && !a.startsWith("-")) {
       logsDir = a;
-    } else if (!pattern && !a.startsWith('-')) {
+    } else if (!pattern && !a.startsWith("-")) {
       pattern = a;
     }
   }
@@ -138,14 +151,16 @@ Options:
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.includes('-h') || args.includes('--help')) {
+  if (args.includes("-h") || args.includes("--help")) {
     printHelp();
     process.exit(0);
   }
   const { logsDir, pattern: customPattern, limit } = parseSearchArgs(args);
 
   if (!logsDir) {
-    console.error('Usage: search_logs.js <logs_directory> [regex_pattern] [-n limit]');
+    console.error(
+      "Usage: search_logs.js <logs_directory> [regex_pattern] [-n limit]",
+    );
     process.exit(1);
   }
 
@@ -161,7 +176,9 @@ async function main() {
   }
 
   const pattern = customPattern || DEFAULT_PATTERN;
-  console.log(`Searching for pattern ${pattern} in ${logsDir}...\n----------------------------------------`);
+  console.log(
+    `Searching for pattern ${pattern} in ${logsDir}...\n----------------------------------------`,
+  );
 
   try {
     const matches = await searchLogs({ logsDir, pattern, limit });
@@ -180,6 +197,9 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ''))) {
+if (
+  process.argv[1] &&
+  import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ""))
+) {
   main();
 }

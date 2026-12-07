@@ -15,4 +15,4 @@ while read -r file; do
     echo "checking $file..."
     shellcheck -x "$file"
   fi
-done <<< "$ALL_FILES"
+done <<<"$ALL_FILES"

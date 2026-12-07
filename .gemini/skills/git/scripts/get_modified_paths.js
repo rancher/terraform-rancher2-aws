@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { simpleGit } from 'simple-git';
+import { simpleGit } from "simple-git";
 
 /**
  * Parses git status porcelain output and returns an array of modified/untracked file paths.
@@ -8,8 +8,13 @@ import { simpleGit } from 'simple-git';
  * @returns {Promise<Array<string>>}
  */
 export async function getModifiedPaths({ git = simpleGit() } = {}) {
-  const porcelain = await git.raw(['-c', 'core.quotepath=false', 'status', '--porcelain']);
-  const lines = porcelain.split('\n');
+  const porcelain = await git.raw([
+    "-c",
+    "core.quotepath=false",
+    "status",
+    "--porcelain",
+  ]);
+  const lines = porcelain.split("\n");
   const paths = [];
 
   for (const line of lines) {
@@ -17,8 +22,8 @@ export async function getModifiedPaths({ git = simpleGit() } = {}) {
       continue;
     }
     let filePath = line.slice(3);
-    if (filePath.includes(' -> ')) {
-      filePath = filePath.split(' -> ')[1];
+    if (filePath.includes(" -> ")) {
+      filePath = filePath.split(" -> ")[1];
     }
     filePath = filePath.trim();
     if (filePath.startsWith('"') && filePath.endsWith('"')) {
@@ -46,7 +51,7 @@ Options:
 }
 
 async function main() {
-  if (process.argv.includes('-h') || process.argv.includes('--help')) {
+  if (process.argv.includes("-h") || process.argv.includes("--help")) {
     printHelp();
     process.exit(0);
   }
@@ -61,6 +66,9 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ''))) {
+if (
+  process.argv[1] &&
+  import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ""))
+) {
   main();
 }

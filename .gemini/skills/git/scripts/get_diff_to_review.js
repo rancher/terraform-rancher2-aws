@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { simpleGit } from 'simple-git';
+import { simpleGit } from "simple-git";
 
 /**
  * Parses command-line arguments for get_diff_to_review.js.
@@ -22,23 +22,23 @@ export function parseDiffArgs(args = []) {
       files.push(arg);
       continue;
     }
-    if (arg === '--') {
+    if (arg === "--") {
       separatorReached = true;
       continue;
     }
-    if (arg === '--staged' || arg === '--cached') {
+    if (arg === "--staged" || arg === "--cached") {
       stagedOnly = true;
-    } else if (arg === '--unstaged' || arg === '--working-tree') {
+    } else if (arg === "--unstaged" || arg === "--working-tree") {
       unstagedOnly = true;
-    } else if (arg === '--stat') {
+    } else if (arg === "--stat") {
       statOnly = true;
-    } else if (arg === '--name-only') {
+    } else if (arg === "--name-only") {
       nameOnly = true;
-    } else if (arg === '--head') {
+    } else if (arg === "--head") {
       head = true;
-    } else if (arg === '--raw') {
+    } else if (arg === "--raw") {
       raw = true;
-    } else if (arg && !arg.startsWith('-')) {
+    } else if (arg && !arg.startsWith("-")) {
       files.push(arg);
     }
   }
@@ -74,26 +74,26 @@ export async function getDiffToReview({
 } = {}) {
   const extraFlags = [];
   if (statOnly) {
-    extraFlags.push('--stat');
+    extraFlags.push("--stat");
   }
   if (nameOnly) {
-    extraFlags.push('--name-only');
+    extraFlags.push("--name-only");
   }
 
   const fileArgs = files && files.length > 0 ? files : [];
 
-  let headDiff = '';
+  let headDiff = "";
   if (head) {
     try {
       headDiff = await git.raw([
-        '-c',
-        'core.quotepath=false',
-        'diff',
-        '--no-ext-diff',
-        '--no-color',
+        "-c",
+        "core.quotepath=false",
+        "diff",
+        "--no-ext-diff",
+        "--no-color",
         ...extraFlags,
-        'HEAD',
-        '--',
+        "HEAD",
+        "--",
         ...fileArgs,
       ]);
     } catch (err) {
@@ -103,38 +103,38 @@ export async function getDiffToReview({
         /unknown revision or path not in the working tree/i.test(errMsg) ||
         /bad revision ['"]?HEAD['"]?/i.test(errMsg)
       ) {
-        headDiff = '';
+        headDiff = "";
       } else {
         throw err;
       }
     }
   }
 
-  let staged = '';
+  let staged = "";
   if (!unstagedOnly && !head) {
     staged = await git.raw([
-      '-c',
-      'core.quotepath=false',
-      'diff',
-      '--no-ext-diff',
-      '--no-color',
+      "-c",
+      "core.quotepath=false",
+      "diff",
+      "--no-ext-diff",
+      "--no-color",
       ...extraFlags,
-      '--staged',
-      '--',
+      "--staged",
+      "--",
       ...fileArgs,
     ]);
   }
 
-  let unstaged = '';
+  let unstaged = "";
   if (!stagedOnly && !head) {
     unstaged = await git.raw([
-      '-c',
-      'core.quotepath=false',
-      'diff',
-      '--no-ext-diff',
-      '--no-color',
+      "-c",
+      "core.quotepath=false",
+      "diff",
+      "--no-ext-diff",
+      "--no-color",
       ...extraFlags,
-      '--',
+      "--",
       ...fileArgs,
     ]);
   }
@@ -162,11 +162,12 @@ Options:
 }
 
 async function main() {
-  if (process.argv.includes('-h') || process.argv.includes('--help')) {
+  if (process.argv.includes("-h") || process.argv.includes("--help")) {
     printHelp();
     process.exit(0);
   }
-  const { files, stagedOnly, unstagedOnly, statOnly, nameOnly, head, raw } = parseDiffArgs(process.argv.slice(2));
+  const { files, stagedOnly, unstagedOnly, statOnly, nameOnly, head, raw } =
+    parseDiffArgs(process.argv.slice(2));
   try {
     const {
       staged,
@@ -182,32 +183,32 @@ async function main() {
     });
     if (raw) {
       if (head) {
-        process.stdout.write(headDiff || '');
+        process.stdout.write(headDiff || "");
       } else if (stagedOnly) {
         process.stdout.write(staged);
       } else if (unstagedOnly) {
         process.stdout.write(unstaged);
       } else {
         // Concatenate staged and unstaged diffs (both already terminate with newlines natively)
-        process.stdout.write([staged, unstaged].filter(Boolean).join(''));
+        process.stdout.write([staged, unstaged].filter(Boolean).join(""));
       }
       return;
     }
     if (head) {
-      console.log('=== Changes relative to HEAD ===');
-      console.log(headDiff.trim() ? headDiff : '(No changes relative to HEAD)');
+      console.log("=== Changes relative to HEAD ===");
+      console.log(headDiff.trim() ? headDiff : "(No changes relative to HEAD)");
       return;
     }
     if (!unstagedOnly) {
-      console.log('=== Staged Changes (to be committed) ===');
-      console.log(staged.trim() ? staged : '(No staged changes)');
+      console.log("=== Staged Changes (to be committed) ===");
+      console.log(staged.trim() ? staged : "(No staged changes)");
     }
     if (!stagedOnly && !unstagedOnly) {
-      console.log('\n=== Unstaged Changes (working tree) ===');
-      console.log(unstaged.trim() ? unstaged : '(No unstaged changes)');
+      console.log("\n=== Unstaged Changes (working tree) ===");
+      console.log(unstaged.trim() ? unstaged : "(No unstaged changes)");
     } else if (unstagedOnly) {
-      console.log('=== Unstaged Changes (working tree) ===');
-      console.log(unstaged.trim() ? unstaged : '(No unstaged changes)');
+      console.log("=== Unstaged Changes (working tree) ===");
+      console.log(unstaged.trim() ? unstaged : "(No unstaged changes)");
     }
   } catch (err) {
     console.error(`❌ Error: ${err.message}`);
@@ -215,6 +216,9 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ''))) {
+if (
+  process.argv[1] &&
+  import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ""))
+) {
   main();
 }

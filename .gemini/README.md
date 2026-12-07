@@ -10,7 +10,7 @@ The `.gemini/` directory is a self-contained, language-agnostic agent orchestrat
 
 - The programmatic developer orchestrator and multi-agent Ralph review loop (`.gemini/orchestrator/`).
 - Deterministic lifecycle hooks and security guardrails (`.gemini/hooks/`).
-- Specialized skills for git, GitHub PRs, GitHub Actions CI, and code validation (`.gemini/skills/`).
+- Specialized skills for git, GitHub PRs, GitHub Actions CI, code validation, and codebase search (`.gemini/skills/`).
 - Autonomous planning agents (`.gemini/agents/`).
 - Self-contained dependency definitions (`.gemini/package.json`).
 
@@ -31,6 +31,7 @@ When copying this `.gemini/` directory into a repository that previously used le
 5. Obsolete helper copies: Delete root or `agent-scripts` copies of `update-action-versions.sh`, `update-modules.sh`, `run-in-nix.sh`, and `cleanup-data.js`.
 6. Obsolete agent definitions: Delete `.gemini/agents/quality_assurance.toml`. Single-agent QA has been superseded by `runReviewRalphLoop`.
 7. Root `package.json` test commands: Remove any `compile-docs.js` invocation from the `"test"` script.
+8. `.boilerplate-sync.json`: Delete. Synchronizing individual boilerplate files across repositories is replaced by the self-contained `.gemini/` platform and the automated update script (`gemini-dir-update.js`).
 
 ---
 
@@ -96,6 +97,24 @@ The host repository does NOT need to be a Node.js project. Dependencies can be i
 node .gemini/orchestrator/orchestrator.js
 ```
 
+### Updating or Installing the Platform (`gemini-dir-update.js`)
+
+To update or install `.gemini` in any host repository from an up-to-date source location:
+
+```bash
+# Direct orchestrator script invocation
+node .gemini/orchestrator/gemini-dir-update.js /path/to/canonical-repo/.gemini
+
+# Via npm script
+npm --prefix .gemini run update -- /path/to/canonical-repo/.gemini
+
+# Or via root wrapper script
+./gemini-dir-update.js /path/to/canonical-repo/.gemini
+
+# Preview changes without modifying disk
+node .gemini/orchestrator/gemini-dir-update.js /path/to/canonical-repo/.gemini --dry-run
+```
+
 ### Running Code Validation Skill
 
 ```bash
@@ -122,15 +141,29 @@ node .gemini/skills/git/scripts/create-branch.js <branch-name>
 node .gemini/skills/git/scripts/commit.js -m "feat: descriptive title"
 ```
 
+### Running Codebase Search Operations
+
+```bash
+# Search for files by pattern or extension
+node .gemini/skills/codebase-search/scripts/find-files.js "provider"
+node .gemini/skills/codebase-search/scripts/find-files.js -e go internal/
+
+# Search within file contents across formats via rga
+node .gemini/skills/codebase-search/scripts/grep.js "Schema" internal/
+node .gemini/skills/codebase-search/scripts/grep.js -i "terraform" -g "*.md"
+
+# Extract preprocessed text from documents or archives
+node .gemini/skills/codebase-search/scripts/extract-text.js path/to/document.pdf
+```
+
 ---
 
 ## 6. Migration Checklist for Autonomous Agents
 
 When an agent enters a target repository to complete `.gemini/` consolidation:
 
-- [ ] Step 1: Ensure `GNUmakefile` defines `build`, `unit`, `acc`, `test`, `lint`, and `fmt`.
-- [ ] Step 2: Delete `agent-scripts/`, `docs/development/`, and legacy doc compilation scripts.
-- [ ] Step 3: Run dependency setup: `npm --prefix .gemini ci && node .gemini/orchestrator/install-sdk.js`.
-- [ ] Step 4: Verify test execution via `node .gemini/skills/code-validation/scripts/test.js unit`.
-- [ ] Step 5: Verify static analysis via `node .gemini/skills/code-validation/scripts/lint.js all`.
-- [ ] Step 6: Verify orchestrator dry-run via `node .gemini/orchestrator/inspect-prompts.js`.
+- [ ] Step 1: Run automated installation: `node /path/to/source/.gemini/orchestrator/gemini-dir-update.js /path/to/source/.gemini`.
+      _(Automatically synchronizes `.gemini/`, cleans legacy boilerplate sync and agent artifacts, patches `.gitignore`, provisions `plans/`, validates/remediates `GNUmakefile` targets, and builds SDK dependencies)._
+- [ ] Step 2: Verify test execution via `node .gemini/skills/code-validation/scripts/test.js unit`.
+- [ ] Step 3: Verify static analysis via `node .gemini/skills/code-validation/scripts/lint.js all`.
+- [ ] Step 4: Verify orchestrator dry-run via `node .gemini/orchestrator/inspect-prompts.js`.

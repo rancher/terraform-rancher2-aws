@@ -1,14 +1,14 @@
-import toml from '@iarna/toml';
-import { execFile } from 'node:child_process';
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { promisify } from 'node:util';
+import toml from "@iarna/toml";
+import { execFile } from "node:child_process";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
 let cachedRepoRoot = null;
 let cachedSkillsContext = null;
-let cachedSkillsFingerprint = '';
+let cachedSkillsFingerprint = "";
 let lastSkillsFingerprintTime = 0;
 const SKILLS_FINGERPRINT_TTL_MS = 2000;
 
@@ -17,7 +17,7 @@ const SKILLS_FINGERPRINT_TTL_MS = 2000;
  */
 export function resetSkillsContextCache() {
   cachedSkillsContext = null;
-  cachedSkillsFingerprint = '';
+  cachedSkillsFingerprint = "";
   lastSkillsFingerprintTime = 0;
 }
 
@@ -33,12 +33,16 @@ export function resetSkillsContextCache() {
  * @param {Set<string>} [visited=new Set()]
  * @returns {Promise<string>}
  */
-export async function getSkillsFingerprint(dir, baseDir = dir, visited = new Set()) {
+export async function getSkillsFingerprint(
+  dir,
+  baseDir = dir,
+  visited = new Set(),
+) {
   const parts = [];
   try {
     const realDir = await fs.realpath(dir).catch(() => path.resolve(dir));
     if (visited.has(realDir)) {
-      return '';
+      return "";
     }
     visited.add(realDir);
 
@@ -74,7 +78,7 @@ export async function getSkillsFingerprint(dir, baseDir = dir, visited = new Set
   } catch {
     // ignore readdir error
   }
-  return parts.join('|');
+  return parts.join("|");
 }
 
 /**
@@ -84,22 +88,29 @@ export async function getSkillsFingerprint(dir, baseDir = dir, visited = new Set
  * @returns {Promise<string>} Formatted markdown block of available skills and mandate
  */
 export async function loadWorkspaceSkillsContext(customRepoRoot = null) {
-  if (cachedSkillsContext && !customRepoRoot && Date.now() - lastSkillsFingerprintTime < SKILLS_FINGERPRINT_TTL_MS) {
+  if (
+    cachedSkillsContext &&
+    !customRepoRoot &&
+    Date.now() - lastSkillsFingerprintTime < SKILLS_FINGERPRINT_TTL_MS
+  ) {
     return cachedSkillsContext;
   }
 
   const root = customRepoRoot || (await getRepoRoot());
-  const skillsDir = path.join(root, '.gemini/skills');
-  const systemMdPath = path.join(root, '.gemini/system.md');
+  const skillsDir = path.join(root, ".gemini/skills");
+  const systemMdPath = path.join(root, ".gemini/system.md");
 
-  let currentFingerprint = '';
+  let currentFingerprint = "";
   let hasSystemMd = false;
 
   if (!customRepoRoot) {
     try {
       currentFingerprint = await getSkillsFingerprint(skillsDir);
     } catch (err) {
-      console.debug('[DEBUG] Failed to get skills fingerprint:', err?.message || String(err));
+      console.debug(
+        "[DEBUG] Failed to get skills fingerprint:",
+        err?.message || String(err),
+      );
     }
   }
 
@@ -117,11 +128,15 @@ export async function loadWorkspaceSkillsContext(customRepoRoot = null) {
     lastSkillsFingerprintTime = Date.now();
   }
 
-  if (cachedSkillsContext && !customRepoRoot && currentFingerprint === cachedSkillsFingerprint) {
+  if (
+    cachedSkillsContext &&
+    !customRepoRoot &&
+    currentFingerprint === cachedSkillsFingerprint
+  ) {
     return cachedSkillsContext;
   }
 
-  let skillsBlock = '';
+  let skillsBlock = "";
   try {
     const entries = await fs.readdir(skillsDir, { withFileTypes: true });
     const skillDirs = entries
@@ -132,40 +147,44 @@ export async function loadWorkspaceSkillsContext(customRepoRoot = null) {
     const skills = (
       await Promise.all(
         skillDirs.map(async (dirName) => {
-          const skillMdPath = path.join(skillsDir, dirName, 'SKILL.md');
+          const skillMdPath = path.join(skillsDir, dirName, "SKILL.md");
           if (await exists(skillMdPath)) {
             try {
-              const content = await fs.readFile(skillMdPath, 'utf8');
-              const nameMatch = content.match(/(?:^name:\s*|<name>)(.+?)(?:<\/name>|$)/m);
+              const content = await fs.readFile(skillMdPath, "utf8");
+              const nameMatch = content.match(
+                /(?:^name:\s*|<name>)(.+?)(?:<\/name>|$)/m,
+              );
               const descMatch = content.match(
                 /(?:^description:\s*(?:[>|]\s*\n)?|<description>)([\s\S]+?)(?:<\/description>|\n---|\n[a-zA-Z0-9_-]+:\s*|$)/m,
               );
               const name = nameMatch ? nameMatch[1].trim() : dirName;
-              const description = descMatch ? descMatch[1].trim() : '';
+              const description = descMatch ? descMatch[1].trim() : "";
 
               // Discover scripts
-              const scriptsDir = path.join(skillsDir, dirName, 'scripts');
+              const scriptsDir = path.join(skillsDir, dirName, "scripts");
               let scriptFiles = [];
               if (await exists(scriptsDir)) {
                 try {
-                  const scriptEntries = await fs.readdir(scriptsDir, { withFileTypes: true });
+                  const scriptEntries = await fs.readdir(scriptsDir, {
+                    withFileTypes: true,
+                  });
                   scriptFiles = scriptEntries
                     .filter(
                       (e) =>
                         e.isFile() &&
-                        (e.name.endsWith('.js') ||
-                          e.name.endsWith('.mjs') ||
-                          e.name.endsWith('.cjs') ||
-                          e.name.endsWith('.sh') ||
-                          e.name.endsWith('.py')),
+                        (e.name.endsWith(".js") ||
+                          e.name.endsWith(".mjs") ||
+                          e.name.endsWith(".cjs") ||
+                          e.name.endsWith(".sh") ||
+                          e.name.endsWith(".py")),
                     )
                     .map((e) => e.name)
                     .sort()
                     .map((f) => {
-                      if (f.endsWith('.sh')) {
+                      if (f.endsWith(".sh")) {
                         return `bash .gemini/skills/${dirName}/scripts/${f}`;
                       }
-                      if (f.endsWith('.py')) {
+                      if (f.endsWith(".py")) {
                         return `python3 .gemini/skills/${dirName}/scripts/${f}`;
                       }
                       return `node .gemini/skills/${dirName}/scripts/${f}`;
@@ -175,7 +194,12 @@ export async function loadWorkspaceSkillsContext(customRepoRoot = null) {
                 }
               }
 
-              return { name, description, location: `.gemini/skills/${dirName}/SKILL.md`, scripts: scriptFiles };
+              return {
+                name,
+                description,
+                location: `.gemini/skills/${dirName}/SKILL.md`,
+                scripts: scriptFiles,
+              };
             } catch {
               // ignore error reading single skill
             }
@@ -191,32 +215,34 @@ export async function loadWorkspaceSkillsContext(customRepoRoot = null) {
         skills
           .map(
             (s) =>
-              `  <skill>\n    <name>${s.name}</name>\n    <description>${s.description}</description>\n    <location>${s.location}</location>\n    <scripts>\n${s.scripts.map((sc) => `      - ${sc}`).join('\n')}\n    </scripts>\n  </skill>`,
+              `  <skill>\n    <name>${s.name}</name>\n    <description>${s.description}</description>\n    <location>${s.location}</location>\n    <scripts>\n${s.scripts.map((sc) => `      - ${sc}`).join("\n")}\n    </scripts>\n  </skill>`,
           )
-          .join('\n') +
+          .join("\n") +
         `\n</available_skills>`;
     }
   } catch {
-    skillsBlock = '';
+    skillsBlock = "";
   }
 
   // Load Skills-First Mandate from .gemini/system.md if present
-  let mandateText = '';
+  let mandateText = "";
   if (hasSystemMd) {
     try {
-      const systemContent = await fs.readFile(systemMdPath, 'utf8');
-      const mandateMatch = systemContent.match(/## (?:[^\n]*?)Skills-First Mandate[\s\S]*?(?=\n---|\n## |$)/);
+      const systemContent = await fs.readFile(systemMdPath, "utf8");
+      const mandateMatch = systemContent.match(
+        /## (?:[^\n]*?)Skills-First Mandate[\s\S]*?(?=\n---|\n## |$)/,
+      );
       if (mandateMatch) {
         mandateText = mandateMatch[0].trim();
       }
     } catch {
-      mandateText = '';
+      mandateText = "";
     }
   }
 
   if (!mandateText) {
     console.warn(
-      '⚠️ WARNING: .gemini/system.md is missing or lacks the Skills-First Mandate block. Using hardcoded fallback which may drift out of sync.',
+      "⚠️ WARNING: .gemini/system.md is missing or lacks the Skills-First Mandate block. Using hardcoded fallback which may drift out of sync.",
     );
     mandateText = `## 🛠️ Skills-First Mandate\nTo guarantee safety and compliance with repository guardrails, you MUST prioritize the installed skills in .gemini/skills/ (such as git, github-ci, and github-pr) for repository operations instead of raw mutating commands.`;
   }
@@ -239,11 +265,16 @@ export async function getRepoRoot() {
     return cachedRepoRoot;
   }
   try {
-    const { stdout } = await execFileAsync('git', ['rev-parse', '--show-toplevel']);
+    const { stdout } = await execFileAsync("git", [
+      "rev-parse",
+      "--show-toplevel",
+    ]);
     cachedRepoRoot = stdout.trim();
     return cachedRepoRoot;
   } catch (err) {
-    console.debug(`[DEBUG] Failed to resolve git repo root via execFile: ${err?.message || err}. Falling back to cwd.`);
+    console.debug(
+      `[DEBUG] Failed to resolve git repo root via execFile: ${err?.message || err}. Falling back to cwd.`,
+    );
     cachedRepoRoot = process.cwd();
     return cachedRepoRoot;
   }
@@ -272,17 +303,19 @@ export async function loadAgentInstructions(agentName) {
   const repoRoot = await getRepoRoot();
   const filePath = path.join(repoRoot, `.gemini/agents/${agentName}.toml`);
   try {
-    const content = await fs.readFile(filePath, 'utf8');
+    const content = await fs.readFile(filePath, "utf8");
     const parsed = toml.parse(content);
     return {
-      instructions: parsed.instructions || '',
+      instructions: parsed.instructions || "",
       model: parsed.model,
       max_turns: parsed.max_turns,
       temperature: parsed.temperature,
     };
   } catch (err) {
-    console.warn(`⚠️ Could not load custom instructions for agent ${agentName}: ${err?.message || err}`);
-    return { instructions: '' };
+    console.warn(
+      `⚠️ Could not load custom instructions for agent ${agentName}: ${err?.message || err}`,
+    );
+    return { instructions: "" };
   }
 }
 
@@ -303,11 +336,11 @@ function extractTopLevelJSONObjects(str) {
     if (inString) {
       if (escape) {
         escape = false;
-      } else if (char === '\\') {
+      } else if (char === "\\") {
         escape = true;
       } else if (char === '"') {
         inString = false;
-      } else if (char === '\n') {
+      } else if (char === "\n") {
         inString = false;
         escape = false;
       }
@@ -316,25 +349,27 @@ function extractTopLevelJSONObjects(str) {
 
     if (char === '"') {
       inString = true;
-    } else if (char === '{' || char === '[') {
+    } else if (char === "{" || char === "[") {
       if (stack.length === 0) {
         startIndex = i;
       }
       stack.push(char);
-    } else if (char === '}' || char === ']') {
+    } else if (char === "}" || char === "]") {
       if (stack.length > 0) {
         const top = stack[stack.length - 1];
-        if ((top === '{' && char === '}') || (top === '[' && char === ']')) {
+        if ((top === "{" && char === "}") || (top === "[" && char === "]")) {
           stack.pop();
           if (stack.length === 0 && startIndex !== -1) {
             const candidate = str.slice(startIndex, i + 1);
             try {
               const parsed = JSON.parse(candidate);
-              if (parsed && typeof parsed === 'object') {
+              if (parsed && typeof parsed === "object") {
                 objects.push(parsed);
               }
             } catch (err) {
-              console.debug(`[DEBUG] Skipping malformed JSON candidate: ${err?.message || err}`);
+              console.debug(
+                `[DEBUG] Skipping malformed JSON candidate: ${err?.message || err}`,
+              );
             }
             startIndex = -1;
           }
@@ -354,18 +389,31 @@ function extractTopLevelJSONObjects(str) {
  * @param {string} [fallbackObjective]
  * @returns {Object}
  */
-export function normalizePlanObject(raw, fallbackObjective = '') {
+export function normalizePlanObject(raw, fallbackObjective = "") {
   const obj = Array.isArray(raw) ? { plan: raw } : { ...raw };
 
-  let title = typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim() : '';
-  let objective = typeof obj.objective === 'string' && obj.objective.trim() ? obj.objective.trim() : '';
-  const description = typeof obj.description === 'string' && obj.description.trim() ? obj.description.trim() : '';
-  const name = typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : '';
+  let title =
+    typeof obj.title === "string" && obj.title.trim() ? obj.title.trim() : "";
+  let objective =
+    typeof obj.objective === "string" && obj.objective.trim()
+      ? obj.objective.trim()
+      : "";
+  const description =
+    typeof obj.description === "string" && obj.description.trim()
+      ? obj.description.trim()
+      : "";
+  const name =
+    typeof obj.name === "string" && obj.name.trim() ? obj.name.trim() : "";
 
-  let firstPlanItemDesc = '';
-  if (Array.isArray(obj.plan) && obj.plan.length > 0 && typeof obj.plan[0] === 'object' && obj.plan[0]) {
+  let firstPlanItemDesc = "";
+  if (
+    Array.isArray(obj.plan) &&
+    obj.plan.length > 0 &&
+    typeof obj.plan[0] === "object" &&
+    obj.plan[0]
+  ) {
     const p0 = obj.plan[0];
-    const filePrefix = p0.file ? `[${p0.file}] ` : '';
+    const filePrefix = p0.file ? `[${p0.file}] ` : "";
     if (p0.description) {
       firstPlanItemDesc = p0.description;
     } else if (p0.title) {
@@ -378,31 +426,48 @@ export function normalizePlanObject(raw, fallbackObjective = '') {
   }
 
   if (!title) {
-    title = objective || name || description || firstPlanItemDesc || fallbackObjective || 'Implementation Plan';
+    title =
+      objective ||
+      name ||
+      description ||
+      firstPlanItemDesc ||
+      fallbackObjective ||
+      "Implementation Plan";
   }
   if (!objective) {
-    objective = fallbackObjective || description || title || firstPlanItemDesc || 'Implementation Plan';
+    objective =
+      fallbackObjective ||
+      description ||
+      title ||
+      firstPlanItemDesc ||
+      "Implementation Plan";
   }
 
   let implementationTasks = [];
   if (Array.isArray(obj.implementation_tasks)) {
     implementationTasks = obj.implementation_tasks.map((t) =>
-      typeof t === 'object' && t ? t.description || t.task || JSON.stringify(t) : String(t),
+      typeof t === "object" && t
+        ? t.description || t.task || JSON.stringify(t)
+        : String(t),
     );
   } else if (Array.isArray(obj.tasks)) {
     implementationTasks = obj.tasks.map((t) =>
-      typeof t === 'object' && t ? t.description || t.task || JSON.stringify(t) : String(t),
+      typeof t === "object" && t
+        ? t.description || t.task || JSON.stringify(t)
+        : String(t),
     );
   } else if (Array.isArray(obj.steps)) {
     implementationTasks = obj.steps.map((s) =>
-      typeof s === 'object' && s ? s.description || s.step || JSON.stringify(s) : String(s),
+      typeof s === "object" && s
+        ? s.description || s.step || JSON.stringify(s)
+        : String(s),
     );
   } else if (Array.isArray(obj.plan)) {
     for (const item of obj.plan) {
-      if (typeof item === 'string') {
+      if (typeof item === "string") {
         implementationTasks.push(item);
-      } else if (item && typeof item === 'object') {
-        const filePrefix = item.file ? `[${item.file}] ` : '';
+      } else if (item && typeof item === "object") {
+        const filePrefix = item.file ? `[${item.file}] ` : "";
         if (Array.isArray(item.steps) && item.steps.length > 0) {
           for (const step of item.steps) {
             implementationTasks.push(`${filePrefix}${step}`);
@@ -419,16 +484,16 @@ export function normalizePlanObject(raw, fallbackObjective = '') {
   }
 
   if (implementationTasks.length === 0) {
-    if (typeof obj.plan === 'string' && obj.plan.trim()) {
+    if (typeof obj.plan === "string" && obj.plan.trim()) {
       implementationTasks.push(obj.plan.trim());
     } else {
-      implementationTasks.push('Execute implementation according to plan.');
+      implementationTasks.push("Execute implementation according to plan.");
     }
   }
 
   let inScope = [];
   let outOfScope = [];
-  if (obj.scope_boundaries && typeof obj.scope_boundaries === 'object') {
+  if (obj.scope_boundaries && typeof obj.scope_boundaries === "object") {
     if (Array.isArray(obj.scope_boundaries.in_scope)) {
       inScope = obj.scope_boundaries.in_scope.map(String);
     }
@@ -440,31 +505,41 @@ export function normalizePlanObject(raw, fallbackObjective = '') {
     if (Array.isArray(obj.in_scope)) {
       inScope = obj.in_scope.map(String);
     } else if (Array.isArray(obj.plan)) {
-      const files = obj.plan.map((p) => (p && typeof p === 'object' ? p.file : null)).filter(Boolean);
+      const files = obj.plan
+        .map((p) => (p && typeof p === "object" ? p.file : null))
+        .filter(Boolean);
       if (files.length > 0) {
         inScope = files.map((f) => `Modify ${f}`);
       }
     }
   }
   if (inScope.length === 0) {
-    inScope = ['Implement requested tasks as planned'];
+    inScope = ["Implement requested tasks as planned"];
   }
 
   if (outOfScope.length === 0) {
     if (Array.isArray(obj.out_of_scope)) {
       outOfScope = obj.out_of_scope.map(String);
     } else {
-      outOfScope = ['Unrelated refactoring or changes outside the defined scope'];
+      outOfScope = [
+        "Unrelated refactoring or changes outside the defined scope",
+      ];
     }
   }
 
   let exitCriteria;
   if (Array.isArray(obj.exit_criteria)) {
     exitCriteria = obj.exit_criteria.map(String);
-  } else if (typeof obj.exit_criteria === 'string' && obj.exit_criteria.trim()) {
+  } else if (
+    typeof obj.exit_criteria === "string" &&
+    obj.exit_criteria.trim()
+  ) {
     exitCriteria = [obj.exit_criteria.trim()];
   } else {
-    exitCriteria = ['All implementation tasks completed successfully.', 'Tests and linters pass cleanly.'];
+    exitCriteria = [
+      "All implementation tasks completed successfully.",
+      "Tests and linters pass cleanly.",
+    ];
   }
 
   return {
@@ -485,39 +560,44 @@ export function normalizePlanObject(raw, fallbackObjective = '') {
  * @param {string} [fallbackType]
  * @returns {Object|null}
  */
-export function parseJSONFromText(text, fallbackType = 'qa') {
-  const safeText = typeof text === 'string' ? text : '';
+export function parseJSONFromText(text, fallbackType = "qa") {
+  const safeText = typeof text === "string" ? text : "";
   const normalizeResult = (obj) => {
-    if (!obj || typeof obj !== 'object') {
+    if (!obj || typeof obj !== "object") {
       return obj;
     }
-    if (fallbackType === 'qa') {
+    if (fallbackType === "qa") {
       if (Array.isArray(obj.findings) && !obj.approval_status) {
-        obj.approval_status = obj.findings.length === 0 ? 'APPROVED' : 'UNAPPROVED';
+        obj.approval_status =
+          obj.findings.length === 0 ? "APPROVED" : "UNAPPROVED";
       }
-    } else if (fallbackType === 'plan') {
+    } else if (fallbackType === "plan") {
       return normalizePlanObject(obj);
     }
     return obj;
   };
 
-  const matches = [...safeText.matchAll(/```(?:[a-zA-Z0-9_-]+)?\s*?\n?([\s\S]*?)\n?\s*```/gi)];
+  const matches = [
+    ...safeText.matchAll(/```(?:[a-zA-Z0-9_-]+)?\s*?\n?([\s\S]*?)\n?\s*```/gi),
+  ];
   for (let i = matches.length - 1; i >= 0; i--) {
     const candidate = matches[i][1].trim();
     try {
       const parsed = JSON.parse(candidate);
-      if (parsed && typeof parsed === 'object') {
+      if (parsed && typeof parsed === "object") {
         return normalizeResult(parsed);
       }
     } catch (err) {
-      console.debug(`[DEBUG] Code block candidate did not contain valid JSON: ${err?.message || err}`);
+      console.debug(
+        `[DEBUG] Code block candidate did not contain valid JSON: ${err?.message || err}`,
+      );
     }
   }
   try {
     const clean = safeText.trim();
     if (clean) {
       const parsed = JSON.parse(clean);
-      if (parsed && typeof parsed === 'object') {
+      if (parsed && typeof parsed === "object") {
         return normalizeResult(parsed);
       }
     }
@@ -527,15 +607,21 @@ export function parseJSONFromText(text, fallbackType = 'qa') {
 
   const unadorned = extractTopLevelJSONObjects(safeText);
   if (unadorned.length > 0) {
-    if (fallbackType === 'plan') {
+    if (fallbackType === "plan") {
       const validPlans = unadorned.filter((item) => {
         if (Array.isArray(item)) {
-          return item.length > 0 && typeof item[0] === 'object' && item[0] !== null;
+          return (
+            item.length > 0 && typeof item[0] === "object" && item[0] !== null
+          );
         }
         return (
-          typeof item === 'object' &&
+          typeof item === "object" &&
           item !== null &&
-          (item.plan || item.tasks || item.steps || item.title || item.implementation_tasks)
+          (item.plan ||
+            item.tasks ||
+            item.steps ||
+            item.title ||
+            item.implementation_tasks)
         );
       });
       if (validPlans.length > 0) {
@@ -546,13 +632,15 @@ export function parseJSONFromText(text, fallbackType = 'qa') {
     }
   }
 
-  console.warn(`⚠️ JSON parsing failed: no valid JSON block found. Failing closed.`);
-  if (fallbackType === 'qa') {
+  console.warn(
+    `⚠️ JSON parsing failed: no valid JSON block found. Failing closed.`,
+  );
+  if (fallbackType === "qa") {
     return {
-      approval_status: 'UNAPPROVED',
+      approval_status: "UNAPPROVED",
       findings: [
         {
-          file: 'unknown',
+          file: "unknown",
           line_numbers: [],
           narrative: `Malformed output: agent did not produce valid JSON findings.\nRaw response: ${safeText.trim()}`,
         },
@@ -568,43 +656,43 @@ export function parseJSONFromText(text, fallbackType = 'qa') {
  * @param {string} [fallbackObjective] - Fallback objective if plan has no explicit objective
  * @returns {Promise<boolean>}
  */
-export async function savePlanFromJSON(textOrObj, fallbackObjective = '') {
+export async function savePlanFromJSON(textOrObj, fallbackObjective = "") {
   const planJSON =
-    typeof textOrObj === 'object' && textOrObj !== null
+    typeof textOrObj === "object" && textOrObj !== null
       ? normalizePlanObject(textOrObj, fallbackObjective)
-      : parseJSONFromText(textOrObj, 'plan');
+      : parseJSONFromText(textOrObj, "plan");
   if (planJSON && planJSON.title) {
     if (fallbackObjective) {
-      if (!planJSON.objective || planJSON.objective === 'Implementation Plan') {
+      if (!planJSON.objective || planJSON.objective === "Implementation Plan") {
         planJSON.objective = fallbackObjective;
       }
-      if (!planJSON.title || planJSON.title === 'Implementation Plan') {
+      if (!planJSON.title || planJSON.title === "Implementation Plan") {
         planJSON.title = fallbackObjective;
       }
     }
     const mdPlan = [
       `# IMPLEMENTATION PLAN: ${planJSON.title}`,
-      '',
+      "",
       `## 🎯 OBJECTIVE`,
-      planJSON.objective || '',
-      '',
+      planJSON.objective || "",
+      "",
       `## 🚧 SCOPE BOUNDARIES`,
       `**IN SCOPE:**`,
       ...(planJSON.scope_boundaries?.in_scope || []).map((i) => `- ${i}`),
-      '',
+      "",
       `**OUT OF SCOPE (Do NOT attempt):**`,
       ...(planJSON.scope_boundaries?.out_of_scope || []).map((i) => `- ${i}`),
-      '',
+      "",
       `## ✅ EXIT CRITERIA (Definition of Done)`,
       ...(planJSON.exit_criteria || []).map((i) => `- [ ] ${i}`),
-      '',
+      "",
       `## 🛠️ IMPLEMENTATION TASKS`,
       ...(planJSON.implementation_tasks || []).map((i) => `- [ ] ${i}`),
-      '',
-    ].join('\n');
+      "",
+    ].join("\n");
     const repoRoot = await getRepoRoot();
-    await fs.mkdir(path.join(repoRoot, 'plans'), { recursive: true });
-    await fs.writeFile(path.join(repoRoot, 'plans/current.md'), mdPlan, 'utf8');
+    await fs.mkdir(path.join(repoRoot, "plans"), { recursive: true });
+    await fs.writeFile(path.join(repoRoot, "plans/current.md"), mdPlan, "utf8");
     return true;
   }
   return false;
@@ -632,30 +720,38 @@ function unwrapZodSchema(s) {
  */
 function describeZodType(zodType) {
   if (!zodType) {
-    return 'unknown';
+    return "unknown";
   }
   const inner = unwrapZodSchema(zodType);
   if (inner.shape) {
-    const shapeObj = typeof inner.shape === 'function' ? inner.shape() : inner.shape;
+    const shapeObj =
+      typeof inner.shape === "function" ? inner.shape() : inner.shape;
     const out = {};
     for (const [k, v] of Object.entries(shapeObj)) {
       out[k] = describeZodType(v);
     }
     return out;
   }
-  if (inner._def?.typeName === 'ZodArray' || (inner._def?.type && !inner._def?.values)) {
+  if (
+    inner._def?.typeName === "ZodArray" ||
+    (inner._def?.type && !inner._def?.values)
+  ) {
     return [describeZodType(inner._def.type)];
   }
   if (inner._def?.values && Array.isArray(inner._def.values)) {
-    return inner._def.values.join(' | ');
+    return inner._def.values.join(" | ");
   }
   if (inner._def?.value !== undefined) {
     return JSON.stringify(inner._def.value);
   }
   if (inner._def?.options && Array.isArray(inner._def.options)) {
-    return inner._def.options.map(describeZodType).join(' | ');
+    return inner._def.options.map(describeZodType).join(" | ");
   }
-  return inner.description || inner._def?.typeName?.replace('Zod', '') || typeof inner;
+  return (
+    inner.description ||
+    inner._def?.typeName?.replace("Zod", "") ||
+    typeof inner
+  );
 }
 
 /**
@@ -670,37 +766,44 @@ function describeZodType(zodType) {
 export async function validateAgentOutput(
   rawInput,
   schema,
-  requestedModelOrRunner = 'gemini-3.8-flash',
+  requestedModelOrRunner = "gemini-3.8-flash",
   sessionRunner = null,
 ) {
-  if (!schema || typeof schema.parse !== 'function') {
-    throw new TypeError('validateAgentOutput requires a valid Zod schema with a .parse() method.');
+  if (!schema || typeof schema.parse !== "function") {
+    throw new TypeError(
+      "validateAgentOutput requires a valid Zod schema with a .parse() method.",
+    );
   }
 
-  let requestedModel = 'gemini-3.8-flash';
+  let requestedModel = "gemini-3.8-flash";
   let runner = sessionRunner;
 
-  if (typeof requestedModelOrRunner === 'function') {
+  if (typeof requestedModelOrRunner === "function") {
     runner = requestedModelOrRunner;
-  } else if (typeof requestedModelOrRunner === 'string') {
+  } else if (typeof requestedModelOrRunner === "string") {
     requestedModel = requestedModelOrRunner;
-  } else if (requestedModelOrRunner && typeof requestedModelOrRunner === 'object') {
+  } else if (
+    requestedModelOrRunner &&
+    typeof requestedModelOrRunner === "object"
+  ) {
     if (requestedModelOrRunner.requestedModel) {
       requestedModel = requestedModelOrRunner.requestedModel;
     }
-    if (typeof requestedModelOrRunner.sessionRunner === 'function') {
+    if (typeof requestedModelOrRunner.sessionRunner === "function") {
       runner = requestedModelOrRunner.sessionRunner;
     }
   }
 
   let currentData = rawInput;
   const rawTextRepresentation =
-    typeof rawInput === 'object' && rawInput !== null ? JSON.stringify(rawInput, null, 2) : String(rawInput);
+    typeof rawInput === "object" && rawInput !== null
+      ? JSON.stringify(rawInput, null, 2)
+      : String(rawInput);
 
   for (let i = 0; i < 5; i++) {
     try {
       let parsedObj;
-      if (typeof currentData === 'object' && currentData !== null) {
+      if (typeof currentData === "object" && currentData !== null) {
         parsedObj = currentData;
       } else {
         parsedObj = parseJSONFromText(currentData, null);
@@ -722,24 +825,28 @@ export async function validateAgentOutput(
         return null;
       }
 
-      let schemaDetails = schema?.description || '';
+      let schemaDetails = schema?.description || "";
       if (!schemaDetails) {
         try {
           const targetSchema = unwrapZodSchema(schema);
           const described = describeZodType(targetSchema);
-          if (described && described !== 'unknown') {
+          if (described && described !== "unknown") {
             schemaDetails = JSON.stringify(described, null, 2);
           }
         } catch (shapeErr) {
-          console.debug(`[DEBUG] Failed to inspect schema shape: ${shapeErr?.message || shapeErr}`);
-          schemaDetails = '';
+          console.debug(
+            `[DEBUG] Failed to inspect schema shape: ${shapeErr?.message || shapeErr}`,
+          );
+          schemaDetails = "";
         }
       }
 
-      const schemaContext = schemaDetails ? `Expected Schema Structure:\n${schemaDetails}\n\n` : '';
+      const schemaContext = schemaDetails
+        ? `Expected Schema Structure:\n${schemaDetails}\n\n`
+        : "";
 
       const currentTextStr =
-        typeof currentData === 'object' && currentData !== null
+        typeof currentData === "object" && currentData !== null
           ? JSON.stringify(currentData, null, 2)
           : String(currentData);
 
@@ -760,7 +867,7 @@ Please re-format the original data to strictly fit the required schema without l
 
       try {
         if (!runner) {
-          const runnerMod = await import('./agent-runner.js');
+          const runnerMod = await import("./agent-runner.js");
           runner = runnerMod.runAgentSession;
         }
         currentData = await runner({
@@ -771,7 +878,9 @@ Please re-format the original data to strictly fit the required schema without l
           isolate: true,
         });
       } catch (sessionErr) {
-        console.error(`❌ Validator Agent session failed: ${sessionErr?.message || sessionErr}`);
+        console.error(
+          `❌ Validator Agent session failed: ${sessionErr?.message || sessionErr}`,
+        );
         return null;
       }
     }
@@ -786,8 +895,8 @@ Please re-format the original data to strictly fit the required schema without l
  * @returns {string}
  */
 export function stripAnsi(str) {
-  if (typeof str !== 'string') {
-    return String(str ?? '');
+  if (typeof str !== "string") {
+    return String(str ?? "");
   }
   const esc = String.fromCharCode(27);
   const bell = String.fromCharCode(7);
@@ -795,15 +904,22 @@ export function stripAnsi(str) {
   const c1Osc = String.fromCharCode(0x9d);
   const c1St = String.fromCharCode(0x9c);
 
-  const oscPattern = new RegExp(`(?:${esc}\\]|${c1Osc})[^${bell}${esc}${c1St}]*(?:${bell}|${esc}\\\\|${c1St})`, 'g');
-  const csiPattern = new RegExp(`(?:${esc}\\[|${c1Csi})[0-?]*[ -/]*[@-~]`, 'g');
-  const esc2Pattern = new RegExp(`${esc}[@-Z\\\\-_]`, 'g');
+  const oscPattern = new RegExp(
+    `(?:${esc}\\]|${c1Osc})[^${bell}${esc}${c1St}]*(?:${bell}|${esc}\\\\|${c1St})`,
+    "g",
+  );
+  const csiPattern = new RegExp(`(?:${esc}\\[|${c1Csi})[0-?]*[ -/]*[@-~]`, "g");
+  const esc2Pattern = new RegExp(`${esc}[@-Z\\\\-_]`, "g");
   const ctrlPattern = new RegExp(
     `[${String.fromCharCode(0)}-${String.fromCharCode(8)}${String.fromCharCode(11)}${String.fromCharCode(12)}${String.fromCharCode(14)}-${String.fromCharCode(31)}${String.fromCharCode(127)}-${String.fromCharCode(159)}]`,
-    'g',
+    "g",
   );
 
-  return str.replace(oscPattern, '').replace(csiPattern, '').replace(esc2Pattern, '').replace(ctrlPattern, '');
+  return str
+    .replace(oscPattern, "")
+    .replace(csiPattern, "")
+    .replace(esc2Pattern, "")
+    .replace(ctrlPattern, "");
 }
 
 /**
@@ -813,16 +929,19 @@ export function stripAnsi(str) {
  * @returns {string[]}
  */
 export function wrapLine(line, maxWidth) {
-  if (typeof line !== 'string' || !line) {
-    return [line || ''];
+  if (typeof line !== "string" || !line) {
+    return [line || ""];
   }
-  const safeMaxWidth = Math.max(Number.isFinite(maxWidth) ? Math.floor(maxWidth) : 0, 1);
+  const safeMaxWidth = Math.max(
+    Number.isFinite(maxWidth) ? Math.floor(maxWidth) : 0,
+    1,
+  );
   if (line.length <= safeMaxWidth) {
     return [line];
   }
   const indentMatch = line.match(/^(\s*)/);
-  const fullIndent = indentMatch ? indentMatch[1] : '';
-  const indent = fullIndent.length < safeMaxWidth ? fullIndent : '';
+  const fullIndent = indentMatch ? indentMatch[1] : "";
+  const indent = fullIndent.length < safeMaxWidth ? fullIndent : "";
   const trimmed = line.slice(fullIndent.length);
   const rawWords = trimmed.split(/\s+/).filter(Boolean);
   if (rawWords.length === 0) {
@@ -851,7 +970,7 @@ export function wrapLine(line, maxWidth) {
     if (current === indent) {
       current += word;
     } else if (current.length + 1 + word.length <= safeMaxWidth) {
-      current += ' ' + word;
+      current += " " + word;
     } else {
       wrapped.push(current);
       current = indent + word;
@@ -871,12 +990,16 @@ export function wrapLine(line, maxWidth) {
  * @param {'square'|'round'} [style='square']
  * @returns {string}
  */
-export function renderBox(text, columns = process.stdout.columns, style = 'square') {
-  if (typeof text !== 'string') {
-    return String(text ?? '');
+export function renderBox(
+  text,
+  columns = process.stdout.columns,
+  style = "square",
+) {
+  if (typeof text !== "string") {
+    return String(text ?? "");
   }
   const termWidth = columns ? Math.max(columns - 6, 40) : 0;
-  const rawLines = text.replace(/\r/g, '').split('\n');
+  const rawLines = text.replace(/\r/g, "").split("\n");
   if (rawLines.length <= 1) {
     return text;
   }
@@ -889,19 +1012,19 @@ export function renderBox(text, columns = process.stdout.columns, style = 'squar
     }
   }
   const maxLen = Math.max(...lines.map((l) => stripAnsi(l).length));
-  const isRound = style === 'round';
-  const topLeft = isRound ? '╭─' : '┌─';
-  const topRight = isRound ? '─╮' : '─┐';
-  const bottomLeft = isRound ? '╰─' : '└─';
-  const bottomRight = isRound ? '─╯' : '─┘';
-  const top = `${topLeft}${'─'.repeat(maxLen)}${topRight}`;
-  const bottom = `${bottomLeft}${'─'.repeat(maxLen)}${bottomRight}`;
+  const isRound = style === "round";
+  const topLeft = isRound ? "╭─" : "┌─";
+  const topRight = isRound ? "─╮" : "─┐";
+  const bottomLeft = isRound ? "╰─" : "└─";
+  const bottomRight = isRound ? "─╯" : "─┘";
+  const top = `${topLeft}${"─".repeat(maxLen)}${topRight}`;
+  const bottom = `${bottomLeft}${"─".repeat(maxLen)}${bottomRight}`;
   const middle = lines
     .map((l) => {
       const pad = maxLen - stripAnsi(l).length;
-      return `│ ${l}${' '.repeat(pad)} │`;
+      return `│ ${l}${" ".repeat(pad)} │`;
     })
-    .join('\n');
+    .join("\n");
   return `${top}\n${middle}\n${bottom}`;
 }
 
@@ -913,47 +1036,52 @@ export function renderBox(text, columns = process.stdout.columns, style = 'squar
  */
 export function formatToolAction(toolName, args = {}) {
   if (!toolName) {
-    return 'Tool';
+    return "Tool";
   }
   let toolArgs = args;
-  if (typeof args === 'string') {
+  if (typeof args === "string") {
     try {
       toolArgs = JSON.parse(args);
     } catch {
       toolArgs = {};
     }
   }
-  if (!toolArgs || typeof toolArgs !== 'object') {
+  if (!toolArgs || typeof toolArgs !== "object") {
     toolArgs = {};
   }
 
   const normalizedToolName = String(toolName).toLowerCase();
   switch (normalizedToolName) {
-    case 'run_shell_command':
-      return `Shell ${toolArgs.command || ''}`.trim();
-    case 'read_file':
-      return `ReadFile ${toolArgs.file_path || ''}`.trim();
-    case 'write_file':
-      return `WriteFile ${toolArgs.file_path || ''}`.trim();
-    case 'replace':
-      return `Replace ${toolArgs.file_path || ''}`.trim();
-    case 'grep_search':
-    case 'grepsearch':
-      return `GrepSearch ${toolArgs.pattern ? `'${toolArgs.pattern}'` : ''}`.trim();
-    case 'glob':
-      return `Glob ${toolArgs.pattern ? `'${toolArgs.pattern}'` : ''}`.trim();
-    case 'list_directory':
-      return `ListDirectory ${toolArgs.dir_path || '.'}`.trim();
-    case 'ask_user':
-      return 'AskUser';
-    case 'update_topic':
-      return `UpdateTopic ${toolArgs.title || toolArgs.strategic_intent || ''}`.trim();
+    case "run_shell_command":
+      return `Shell ${toolArgs.command || ""}`.trim();
+    case "read_file":
+      return `ReadFile ${toolArgs.file_path || ""}`.trim();
+    case "write_file":
+      return `WriteFile ${toolArgs.file_path || ""}`.trim();
+    case "replace":
+      return `Replace ${toolArgs.file_path || ""}`.trim();
+    case "grep_search":
+    case "grepsearch":
+      return `GrepSearch ${toolArgs.pattern ? `'${toolArgs.pattern}'` : ""}`.trim();
+    case "glob":
+      return `Glob ${toolArgs.pattern ? `'${toolArgs.pattern}'` : ""}`.trim();
+    case "list_directory":
+      return `ListDirectory ${toolArgs.dir_path || "."}`.trim();
+    case "ask_user":
+      return "AskUser";
+    case "update_topic":
+      return `UpdateTopic ${toolArgs.title || toolArgs.strategic_intent || ""}`.trim();
     default: {
       const pascal = toolName
-        .split('_')
-        .map((part) => (part.length > 0 ? part[0].toUpperCase() + part.slice(1) : ''))
-        .join('');
-      const firstArg = Object.keys(toolArgs).length > 0 ? String(Object.values(toolArgs)[0]) : '';
+        .split("_")
+        .map((part) =>
+          part.length > 0 ? part[0].toUpperCase() + part.slice(1) : "",
+        )
+        .join("");
+      const firstArg =
+        Object.keys(toolArgs).length > 0
+          ? String(Object.values(toolArgs)[0])
+          : "";
       return firstArg ? `${pascal} ${firstArg}`.trim() : pascal;
     }
   }
@@ -971,22 +1099,30 @@ export function formatToolAction(toolName, args = {}) {
  * @returns {string}
  */
 export function renderToolCard(
-  { toolName, args, status = 'success', result, agentType } = {},
+  { toolName, args, status = "success", result, agentType } = {},
   columns = process.stdout.columns,
 ) {
-  const width = typeof columns === 'number' && columns > 0 ? columns : process.stdout.columns || 100;
+  const width =
+    typeof columns === "number" && columns > 0
+      ? columns
+      : process.stdout.columns || 100;
   const boxWidth = Math.max(Math.min(width, 160), 40);
   const innerWidth = boxWidth - 4;
 
   const icons = {
-    success: '✓  ',
-    running: '⚡  ',
-    error: '❌  ',
-    info: 'ℹ  ',
+    success: "✓  ",
+    running: "⚡  ",
+    error: "❌  ",
+    info: "ℹ  ",
   };
   const icon = icons[status] || icons.success;
-  const actionText = stripAnsi(formatToolAction(toolName, args)).replace(/[\r\n]+/g, ' ');
-  const prefix = agentType ? `[${stripAnsi(agentType).replace(/[\r\n]+/g, ' ')}] ` : '';
+  const actionText = stripAnsi(formatToolAction(toolName, args)).replace(
+    /[\r\n]+/g,
+    " ",
+  );
+  const prefix = agentType
+    ? `[${stripAnsi(agentType).replace(/[\r\n]+/g, " ")}] `
+    : "";
   const header = `${icon}${prefix}${actionText}`;
 
   const lines = [];
@@ -996,14 +1132,14 @@ export function renderToolCard(
     lines.push(header);
   }
 
-  let formattedResult = '';
+  let formattedResult = "";
   if (result !== undefined && result !== null) {
-    if (typeof result === 'string') {
+    if (typeof result === "string") {
       formattedResult = result;
-    } else if (typeof result === 'object') {
-      if (typeof result.returnDisplay === 'string') {
+    } else if (typeof result === "object") {
+      if (typeof result.returnDisplay === "string") {
         formattedResult = result.returnDisplay;
-      } else if (typeof result.llmContent === 'string') {
+      } else if (typeof result.llmContent === "string") {
         formattedResult = result.llmContent;
       } else {
         try {
@@ -1019,20 +1155,31 @@ export function renderToolCard(
 
   const MAX_RESULT_CHARS = 20000;
   let safeResult = formattedResult;
-  if (typeof formattedResult === 'string' && formattedResult.length > MAX_RESULT_CHARS) {
+  if (
+    typeof formattedResult === "string" &&
+    formattedResult.length > MAX_RESULT_CHARS
+  ) {
     safeResult = `${formattedResult.slice(0, MAX_RESULT_CHARS)}\n... [truncated remaining ${formattedResult.length - MAX_RESULT_CHARS} characters] ...`;
   }
 
-  const trimmedResult = stripAnsi(safeResult).replace(/\r\n/g, '\n').replace(/\r/g, '').trim();
+  const trimmedResult = stripAnsi(safeResult)
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "")
+    .trim();
   if (trimmedResult.length > 0) {
-    lines.push(''); // Empty separator line matching Gemini CLI format
-    const rawResultLines = trimmedResult.split('\n');
+    lines.push(""); // Empty separator line matching Gemini CLI format
+    const rawResultLines = trimmedResult.split("\n");
     const MAX_VISIBLE_LINES = 20;
     let visibleLines = rawResultLines;
     if (rawResultLines.length > MAX_VISIBLE_LINES) {
       const hidden = rawResultLines.length - MAX_VISIBLE_LINES;
-      const tail = rawResultLines.slice(rawResultLines.length - MAX_VISIBLE_LINES);
-      visibleLines = [`... first ${hidden} lines hidden (Ctrl+O to show) ...`, ...tail];
+      const tail = rawResultLines.slice(
+        rawResultLines.length - MAX_VISIBLE_LINES,
+      );
+      visibleLines = [
+        `... first ${hidden} lines hidden (Ctrl+O to show) ...`,
+        ...tail,
+      ];
     }
     for (const rLine of visibleLines) {
       if (stripAnsi(rLine).length > innerWidth) {
@@ -1043,15 +1190,15 @@ export function renderToolCard(
     }
   }
 
-  const top = `╭─${'─'.repeat(innerWidth)}─╮`;
-  const bottom = `╰─${'─'.repeat(innerWidth)}─╯`;
+  const top = `╭─${"─".repeat(innerWidth)}─╮`;
+  const bottom = `╰─${"─".repeat(innerWidth)}─╯`;
   const middle = lines
     .map((l) => {
       const stripped = stripAnsi(l);
       const pad = Math.max(innerWidth - stripped.length, 0);
-      return `│ ${l}${' '.repeat(pad)} │`;
+      return `│ ${l}${" ".repeat(pad)} │`;
     })
-    .join('\n');
+    .join("\n");
 
   return `${top}\n${middle}\n${bottom}`;
 }
@@ -1065,14 +1212,22 @@ export function renderToolCard(
  * @param {number} [columns]
  * @returns {string}
  */
-export function renderTopicBanner({ topic, objective, summary } = {}, columns = process.stdout.columns) {
-  const width = typeof columns === 'number' && columns > 0 ? columns : process.stdout.columns || 100;
+export function renderTopicBanner(
+  { topic, objective, summary } = {},
+  columns = process.stdout.columns,
+) {
+  const width =
+    typeof columns === "number" && columns > 0
+      ? columns
+      : process.stdout.columns || 100;
   const boxWidth = Math.max(Math.min(width, 160), 40);
   const innerWidth = boxWidth - 4;
 
   const rawLines = [];
   const normalizeText = (text) =>
-    typeof text === 'string' ? stripAnsi(text).replace(/\r\n/g, '\n').replace(/\r/g, '').trim() : '';
+    typeof text === "string"
+      ? stripAnsi(text).replace(/\r\n/g, "\n").replace(/\r/g, "").trim()
+      : "";
 
   const cleanTopic = normalizeText(topic);
   const cleanObjective = normalizeText(objective);
@@ -1116,7 +1271,7 @@ export function renderTopicBanner({ topic, objective, summary } = {}, columns = 
   }
 
   if (rawLines.length === 0) {
-    rawLines.push('📂 Topic: (Active Goal)');
+    rawLines.push("📂 Topic: (Active Goal)");
   }
 
   const lines = [];
@@ -1128,15 +1283,15 @@ export function renderTopicBanner({ topic, objective, summary } = {}, columns = 
     }
   }
 
-  const top = `╭─${'─'.repeat(innerWidth)}─╮`;
-  const bottom = `╰─${'─'.repeat(innerWidth)}─╯`;
+  const top = `╭─${"─".repeat(innerWidth)}─╮`;
+  const bottom = `╰─${"─".repeat(innerWidth)}─╯`;
   const middle = lines
     .map((l) => {
       const stripped = stripAnsi(l);
       const pad = Math.max(innerWidth - stripped.length, 0);
-      return `│ ${l}${' '.repeat(pad)} │`;
+      return `│ ${l}${" ".repeat(pad)} │`;
     })
-    .join('\n');
+    .join("\n");
 
   return `${top}\n${middle}\n${bottom}`;
 }
@@ -1148,22 +1303,28 @@ export function renderTopicBanner({ topic, objective, summary } = {}, columns = 
  * @returns {string}
  */
 export function renderProseCard(text, columns = process.stdout.columns) {
-  if (typeof text !== 'string') {
-    return '';
+  if (typeof text !== "string") {
+    return "";
   }
-  const cleanText = stripAnsi(text).replace(/\r\n/g, '\n').replace(/\r/g, '').trim();
+  const cleanText = stripAnsi(text)
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "")
+    .trim();
   if (!cleanText) {
-    return '';
+    return "";
   }
 
-  const width = typeof columns === 'number' && columns > 0 ? columns : process.stdout.columns || 100;
+  const width =
+    typeof columns === "number" && columns > 0
+      ? columns
+      : process.stdout.columns || 100;
   const boxWidth = Math.max(Math.min(width, 160), 40);
   const innerWidth = boxWidth - 4;
 
-  const rawLines = cleanText.split('\n');
+  const rawLines = cleanText.split("\n");
   const lines = [];
   for (const rLine of rawLines) {
-    const sanitized = rLine.replace(/\t/g, '  ');
+    const sanitized = rLine.replace(/\t/g, "  ");
     if (sanitized.length > innerWidth) {
       lines.push(...wrapLine(sanitized, innerWidth));
     } else {
@@ -1171,14 +1332,14 @@ export function renderProseCard(text, columns = process.stdout.columns) {
     }
   }
 
-  const top = `╭─${'─'.repeat(innerWidth)}─╮`;
-  const bottom = `╰─${'─'.repeat(innerWidth)}─╯`;
+  const top = `╭─${"─".repeat(innerWidth)}─╮`;
+  const bottom = `╰─${"─".repeat(innerWidth)}─╯`;
   const middle = lines
     .map((l) => {
       const pad = Math.max(innerWidth - l.length, 0);
-      return `│ ${l}${' '.repeat(pad)} │`;
+      return `│ ${l}${" ".repeat(pad)} │`;
     })
-    .join('\n');
+    .join("\n");
 
   return `${top}\n${middle}\n${bottom}`;
 }

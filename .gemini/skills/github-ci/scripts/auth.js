@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import { Octokit } from 'octokit';
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { Octokit } from "octokit";
 
 export const sys = {
   execFileAsync: promisify(execFile),
@@ -29,8 +29,8 @@ export async function getAuthToken() {
  */
 export async function getGhCliToken() {
   try {
-    const { stdout } = await sys.execFileAsync('gh', ['auth', 'token'], {
-      env: { ...process.env, GITHUB_TOKEN: '', GH_TOKEN: '' },
+    const { stdout } = await sys.execFileAsync("gh", ["auth", "token"], {
+      env: { ...process.env, GITHUB_TOKEN: "", GH_TOKEN: "" },
     });
     if (stdout && stdout.trim()) {
       return stdout.trim();
@@ -39,7 +39,7 @@ export async function getGhCliToken() {
     // gh CLI might not be installed or logged in
   }
 
-  return '';
+  return "";
 }
 
 function isAuthError(err) {
@@ -49,9 +49,9 @@ function isAuthError(err) {
   if (Array.isArray(err.errors)) {
     return err.errors.some(
       (e) =>
-        e.type === 'FORBIDDEN' ||
-        /Resource not accessible/i.test(e.message || '') ||
-        /Bad credentials/i.test(e.message || ''),
+        e.type === "FORBIDDEN" ||
+        /Resource not accessible/i.test(e.message || "") ||
+        /Bad credentials/i.test(e.message || ""),
     );
   }
   return false;
@@ -72,7 +72,7 @@ export async function getOctokit(tokenOverride) {
 
   if (!primaryToken && !fallbackToken) {
     throw new Error(
-      'GitHub authentication token not found. Please set GITHUB_TOKEN / GH_TOKEN or log in with `gh auth login`.',
+      "GitHub authentication token not found. Please set GITHUB_TOKEN / GH_TOKEN or log in with `gh auth login`.",
     );
   }
 
@@ -80,7 +80,11 @@ export async function getOctokit(tokenOverride) {
 
   function createDynamicAuth() {
     return function authStrategy() {
-      const authFn = async () => ({ type: 'token', token: activeToken, tokenType: 'oauth' });
+      const authFn = async () => ({
+        type: "token",
+        token: activeToken,
+        tokenType: "oauth",
+      });
       authFn.hook = async (request, route, parameters) => {
         const endpoint = request.endpoint.merge(route, parameters);
         endpoint.headers.authorization = `token ${activeToken}`;
@@ -93,8 +97,11 @@ export async function getOctokit(tokenOverride) {
   const octokit = new Octokit({ authStrategy: createDynamicAuth() });
 
   if (fallbackToken && primaryToken && primaryToken !== fallbackToken) {
-    octokit.hook.error('request', async (error, options) => {
-      if ((error.status === 401 || error.status === 403) && activeToken !== fallbackToken) {
+    octokit.hook.error("request", async (error, options) => {
+      if (
+        (error.status === 401 || error.status === 403) &&
+        activeToken !== fallbackToken
+      ) {
         activeToken = fallbackToken;
         return octokit.request(options);
       }
@@ -129,16 +136,20 @@ export async function getOctokit(tokenOverride) {
  */
 export async function getRepoDetails() {
   const envRepo = process.env.GH_REPO || process.env.GITHUB_REPOSITORY;
-  if (envRepo && envRepo.includes('/')) {
-    const [owner, repo] = envRepo.trim().split('/');
+  if (envRepo && envRepo.includes("/")) {
+    const [owner, repo] = envRepo.trim().split("/");
     if (owner && repo) {
       return { owner, repo };
     }
   }
 
-  for (const remote of ['upstream', 'origin']) {
+  for (const remote of ["upstream", "origin"]) {
     try {
-      const { stdout } = await sys.execFileAsync('git', ['remote', 'get-url', remote]);
+      const { stdout } = await sys.execFileAsync("git", [
+        "remote",
+        "get-url",
+        remote,
+      ]);
       const url = stdout.trim();
       const match = url.match(/[:/]([^/]+)\/([^/.]+)(?:\.git)?$/);
       if (match) {
@@ -160,10 +171,13 @@ export async function getRepoDetails() {
  */
 export async function getCurrentBranch() {
   try {
-    const { stdout } = await sys.execFileAsync('git', ['branch', '--show-current']);
+    const { stdout } = await sys.execFileAsync("git", [
+      "branch",
+      "--show-current",
+    ]);
     return stdout.trim();
   } catch {
-    return '';
+    return "";
   }
 }
 
@@ -186,7 +200,7 @@ Environment Variables:
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.includes('-h') || args.includes('--help')) {
+  if (args.includes("-h") || args.includes("--help")) {
     printHelp();
     process.exit(0);
   }
@@ -196,14 +210,17 @@ async function main() {
     const branch = await getCurrentBranch();
     const token = await getAuthToken();
     console.log(`Repository: ${owner}/${repo}`);
-    console.log(`Branch:     ${branch || '(detached/unknown)'}`);
-    console.log(`Auth Token: ${token ? 'Detected' : 'Not found'}`);
+    console.log(`Branch:     ${branch || "(detached/unknown)"}`);
+    console.log(`Auth Token: ${token ? "Detected" : "Not found"}`);
   } catch (err) {
     console.error(`❌ ${err.message}`);
     process.exit(1);
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ''))) {
+if (
+  process.argv[1] &&
+  import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ""))
+) {
   main();
 }
