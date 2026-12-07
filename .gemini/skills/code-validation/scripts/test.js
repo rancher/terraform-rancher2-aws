@@ -1,17 +1,25 @@
 #!/usr/bin/env node
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { getRepoRoot, runCommand } from './utils.js';
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { getRepoRoot, runCommand } from "./utils.js";
 
-export const SUPPORTED_MODES = ['unit', 'compile', 'acc', 'acc-relay', 'workflow-scripts', 'agent-scripts', 'all'];
+export const SUPPORTED_MODES = [
+  "unit",
+  "compile",
+  "acc",
+  "acc-relay",
+  "workflow-scripts",
+  "agent-scripts",
+  "all",
+];
 
 export const MODE_TO_MAKE_TARGET = {
-  unit: 'unit',
-  compile: 'compile',
-  acc: 'acc',
-  'acc-relay': 'testaccrelay',
-  all: 'test-all',
+  unit: "unit",
+  compile: "compile",
+  acc: "acc",
+  "acc-relay": "testaccrelay",
+  all: "test-all",
 };
 
 /**
@@ -26,18 +34,18 @@ export async function findTestFiles(dir) {
     for (const entry of entries) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        if (entry.name !== 'node_modules' && entry.name !== '.git') {
+        if (entry.name !== "node_modules" && entry.name !== ".git") {
           const subFiles = await findTestFiles(fullPath);
           testFiles.push(...subFiles);
         }
       } else if (
         entry.isFile() &&
-        (entry.name.endsWith('.test.js') ||
-          entry.name.endsWith('.test.mjs') ||
-          entry.name.endsWith('.test.ts') ||
-          entry.name.endsWith('.spec.js') ||
-          entry.name.endsWith('.spec.mjs') ||
-          entry.name.endsWith('.spec.ts'))
+        (entry.name.endsWith(".test.js") ||
+          entry.name.endsWith(".test.mjs") ||
+          entry.name.endsWith(".test.ts") ||
+          entry.name.endsWith(".spec.js") ||
+          entry.name.endsWith(".spec.mjs") ||
+          entry.name.endsWith(".spec.ts"))
       ) {
         testFiles.push(fullPath);
       }
@@ -78,7 +86,7 @@ Options:
  * @returns {{help?: boolean, mode?: string, error?: string}}
  */
 export function parseTestArgs(rawArgs = []) {
-  if (rawArgs.includes('-h') || rawArgs.includes('--help')) {
+  if (rawArgs.includes("-h") || rawArgs.includes("--help")) {
     return { help: true };
   }
 
@@ -86,17 +94,17 @@ export function parseTestArgs(rawArgs = []) {
 
   for (let i = 0; i < rawArgs.length; i++) {
     const arg = rawArgs[i];
-    if (arg === '-m' || arg === '--mode') {
-      if (i + 1 < rawArgs.length && !rawArgs[i + 1].startsWith('-')) {
+    if (arg === "-m" || arg === "--mode") {
+      if (i + 1 < rawArgs.length && !rawArgs[i + 1].startsWith("-")) {
         mode = rawArgs[++i];
       } else {
-        return { error: 'Option --mode requires a value.' };
+        return { error: "Option --mode requires a value." };
       }
-    } else if (arg.startsWith('--mode=')) {
-      mode = arg.slice('--mode='.length);
-    } else if (arg.startsWith('-')) {
+    } else if (arg.startsWith("--mode=")) {
+      mode = arg.slice("--mode=".length);
+    } else if (arg.startsWith("-")) {
       return { error: `Unknown option: '${arg}'` };
-    } else if (!arg.startsWith('-')) {
+    } else if (!arg.startsWith("-")) {
       if (mode === null) {
         mode = arg;
       } else {
@@ -105,11 +113,11 @@ export function parseTestArgs(rawArgs = []) {
     }
   }
 
-  mode = mode || 'unit';
+  mode = mode || "unit";
 
   if (!SUPPORTED_MODES.includes(mode)) {
     return {
-      error: `Unknown test mode: '${mode}'. Supported modes: ${SUPPORTED_MODES.join(', ')}`,
+      error: `Unknown test mode: '${mode}'. Supported modes: ${SUPPORTED_MODES.join(", ")}`,
     };
   }
 
@@ -126,16 +134,21 @@ export function parseTestArgs(rawArgs = []) {
  * @param {Function} [options.commandRunner=runCommand] - Custom command runner function
  * @returns {Promise<{success: boolean, code: number, stdout: string, stderr: string, mode: string}>}
  */
-export async function runTest({ mode = 'unit', cwd = null, stdio = 'inherit', commandRunner = runCommand } = {}) {
+export async function runTest({
+  mode = "unit",
+  cwd = null,
+  stdio = "inherit",
+  commandRunner = runCommand,
+} = {}) {
   const repoRoot = await getRepoRoot();
   const workingDir = cwd || repoRoot;
 
-  if (mode === 'agent-scripts') {
+  if (mode === "agent-scripts") {
     const candidateDirs = [
-      path.join(repoRoot, '.gemini/orchestrator'),
-      path.join(repoRoot, 'agent-scripts'),
-      path.join(repoRoot, '.gemini/hooks'),
-      path.join(repoRoot, '.gemini/skills'),
+      path.join(repoRoot, ".gemini/orchestrator"),
+      path.join(repoRoot, "agent-scripts"),
+      path.join(repoRoot, ".gemini/hooks"),
+      path.join(repoRoot, ".gemini/skills"),
     ];
     const testFiles = [];
     for (const dir of candidateDirs) {
@@ -143,36 +156,69 @@ export async function runTest({ mode = 'unit', cwd = null, stdio = 'inherit', co
       testFiles.push(...files);
     }
     if (testFiles.length === 0) {
-      return { success: false, code: 1, stdout: '', stderr: 'No agent script test files found', mode };
+      return {
+        success: false,
+        code: 1,
+        stdout: "",
+        stderr: "No agent script test files found",
+        mode,
+      };
     }
-    const result = await commandRunner(process.execPath, ['--test', ...testFiles], { cwd: workingDir, stdio });
+    const result = await commandRunner(
+      process.execPath,
+      ["--test", ...testFiles],
+      { cwd: workingDir, stdio },
+    );
     return { ...result, mode };
   }
 
-  if (mode === 'workflow-scripts') {
-    const workflowTestDir = path.join(repoRoot, '.github/workflows/scripts/tests');
+  if (mode === "workflow-scripts") {
+    const workflowTestDir = path.join(
+      repoRoot,
+      ".github/workflows/scripts/tests",
+    );
     const testFiles = await findTestFiles(workflowTestDir);
     if (testFiles.length === 0) {
-      return { success: false, code: 1, stdout: '', stderr: 'No workflow script test files found', mode };
+      return {
+        success: false,
+        code: 1,
+        stdout: "",
+        stderr: "No workflow script test files found",
+        mode,
+      };
     }
-    const result = await commandRunner(process.execPath, ['--test', ...testFiles], { cwd: workingDir, stdio });
+    const result = await commandRunner(
+      process.execPath,
+      ["--test", ...testFiles],
+      { cwd: workingDir, stdio },
+    );
     return { ...result, mode };
   }
 
   const makeTarget = MODE_TO_MAKE_TARGET[mode] || mode;
-  let result = await commandRunner('make', [makeTarget], {
+  let result = await commandRunner("make", [makeTarget], {
     cwd: workingDir,
     stdio,
   });
 
   // Graceful fallback to core C1 targets if extended target is not defined in host Makefile
-  if (!result.success && typeof result.stderr === 'string' && result.stderr.includes('No rule to make target')) {
-    if (mode === 'compile') {
-      result = await commandRunner('make', ['build'], { cwd: workingDir, stdio });
-    } else if (mode === 'acc-relay') {
-      result = await commandRunner('make', ['acc'], { cwd: workingDir, stdio });
-    } else if (mode === 'all') {
-      result = await commandRunner('make', ['test'], { cwd: workingDir, stdio });
+  if (
+    !result.success &&
+    typeof result.stderr === "string" &&
+    result.stderr.includes("No rule to make target")
+  ) {
+    if (mode === "compile") {
+      result = await commandRunner("make", ["build"], {
+        cwd: workingDir,
+        stdio,
+      });
+    } else if (mode === "acc-relay") {
+      result = await commandRunner("make", ["acc"], { cwd: workingDir, stdio });
+    } else if (mode === "all") {
+      result = await commandRunner("make", ["test"], {
+        cwd: workingDir,
+        stdio,
+      });
     }
   }
 
@@ -200,18 +246,23 @@ async function main() {
   const { mode } = parsed;
   console.log(`▶️ Running test suite [mode: ${mode}]...`);
 
-  const result = await runTest({ mode, stdio: 'inherit' });
+  const result = await runTest({ mode, stdio: "inherit" });
 
   if (result.success) {
     console.log(`✅ Test suite passed [mode: ${mode}]`);
     process.exit(0);
   } else {
-    console.error(`❌ Test suite failed [mode: ${mode}] (exit code: ${result.code})`);
+    console.error(
+      `❌ Test suite failed [mode: ${mode}] (exit code: ${result.code})`,
+    );
     process.exit(result.code);
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
+) {
   main().catch((err) => {
     console.error(`❌ Fatal error in test runner: ${err?.message || err}`);
     process.exit(1);

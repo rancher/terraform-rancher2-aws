@@ -36,15 +36,15 @@ USE_LOCAL=false
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    -h|--help)
+    -h | --help)
       show_help
       exit 0
       ;;
-    -l|--local)
+    -l | --local)
       USE_LOCAL=true
       shift
       ;;
-    -i|--image)
+    -i | --image)
       if [ -z "${2:-}" ]; then
         echo "Error: $1 requires an image argument" >&2
         exit 1

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import path from 'node:path';
-import { simpleGit } from 'simple-git';
+import path from "node:path";
+import { simpleGit } from "simple-git";
 
 /**
  * Retrieves the contents of a deleted or modified file from Git history.
@@ -12,16 +12,18 @@ import { simpleGit } from 'simple-git';
  */
 export async function getDeletedFile({ git = simpleGit(), filePath, commit }) {
   if (!filePath) {
-    throw new Error('Missing file path.');
+    throw new Error("Missing file path.");
   }
 
-  let relPath = filePath.replace(/^\.\//, '');
+  let relPath = filePath.replace(/^\.\//, "");
   if (git.revparse) {
     try {
-      const root = (await git.revparse(['--show-toplevel'])).trim();
-      const fullPath = path.isAbsolute(filePath) ? filePath : path.resolve(root, filePath);
-      const computed = path.relative(root, fullPath).replace(/\\/g, '/');
-      if (!computed.startsWith('..') && !path.isAbsolute(computed)) {
+      const root = (await git.revparse(["--show-toplevel"])).trim();
+      const fullPath = path.isAbsolute(filePath)
+        ? filePath
+        : path.resolve(root, filePath);
+      const computed = path.relative(root, fullPath).replace(/\\/g, "/");
+      if (!computed.startsWith("..") && !path.isAbsolute(computed)) {
         relPath = computed;
       }
     } catch {
@@ -33,7 +35,9 @@ export async function getDeletedFile({ git = simpleGit(), filePath, commit }) {
     try {
       return await git.show([`${commit}:${relPath}`]);
     } catch {
-      throw new Error(`Could not retrieve contents for '${filePath}' at commit '${commit}'.`);
+      throw new Error(
+        `Could not retrieve contents for '${filePath}' at commit '${commit}'.`,
+      );
     }
   }
 
@@ -54,7 +58,9 @@ export async function getDeletedFile({ git = simpleGit(), filePath, commit }) {
       const content = await git.show([`${lastCommit}~1:${relPath}`]);
       return content;
     } catch {
-      throw new Error(`Could not retrieve contents for '${filePath}' from history.`);
+      throw new Error(
+        `Could not retrieve contents for '${filePath}' from history.`,
+      );
     }
   }
 }
@@ -77,26 +83,29 @@ Options:
 }
 
 async function main() {
-  if (process.argv.includes('-h') || process.argv.includes('--help')) {
+  if (process.argv.includes("-h") || process.argv.includes("--help")) {
     printHelp();
     process.exit(0);
   }
   const filePath = process.argv[2];
   const commit = process.argv[3];
   if (!filePath) {
-    console.error('Usage: get_deleted_file.js <file_path> [commit_or_rev]');
+    console.error("Usage: get_deleted_file.js <file_path> [commit_or_rev]");
     process.exit(1);
   }
 
   try {
     const content = await getDeletedFile({ filePath, commit });
-    process.stdout.write(content.endsWith('\n') ? content : content + '\n');
+    process.stdout.write(content.endsWith("\n") ? content : content + "\n");
   } catch (err) {
     console.error(`❌ Error: ${err.message}`);
     process.exit(1);
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ''))) {
+if (
+  process.argv[1] &&
+  import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ""))
+) {
   main();
 }

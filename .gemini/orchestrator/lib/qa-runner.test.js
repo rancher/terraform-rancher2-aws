@@ -1,118 +1,306 @@
-import assert from 'node:assert';
-import { Buffer } from 'node:buffer';
-import test from 'node:test';
+import assert from "node:assert";
+import { Buffer } from "node:buffer";
+import test from "node:test";
 
-import { runQAPipeline } from './qa-runner.js';
+import { isFileInReviewScope, parseOrchestratorArgs } from "../orchestrator.js";
+import { runQAPipeline } from "./qa-runner.js";
 
-test('runQAPipeline execution flow and concurrency rules', async (t) => {
-  await t.test('runs test suite and linter commands concurrently when fix is false', async () => {
-    const executedCommands = [];
-    const mockExec = async (cmd) => {
-      executedCommands.push(cmd);
-      return { stdout: `ok: ${cmd}`, stderr: '' };
-    };
+test("runQAPipeline execution flow and concurrency rules", async (t) => {
+  await t.test(
+    "runs test suite and linter commands concurrently when fix is false",
+    async () => {
+      const executedCommands = [];
+      const mockExec = async (cmd) => {
+        executedCommands.push(cmd);
+        return { stdout: `ok: ${cmd}`, stderr: "" };
+      };
 
-    const result = await runQAPipeline({ fix: false, execFn: mockExec });
+      const result = await runQAPipeline({ fix: false, execFn: mockExec });
 
-    assert.strictEqual(result.success, true);
-    assert.deepStrictEqual(executedCommands.sort(), [
-      'node .gemini/skills/code-validation/scripts/lint.js all',
-      'node .gemini/skills/code-validation/scripts/test.js all',
-    ]);
-  });
+      assert.strictEqual(result.success, true);
+      assert.deepStrictEqual(executedCommands.sort(), [
+        "node .gemini/skills/code-validation/scripts/lint.js all",
+        "node .gemini/skills/code-validation/scripts/test.js all",
+      ]);
+    },
+  );
 
-  await t.test('runs fixer sequentially before validation suites when fix is true', async () => {
+  await t.test(
+    "runs fixer sequentially before validation suites when fix is true",
+    async () => {
+      const callOrder = [];
+      let fixerCompleted = false;
+
+      const mockExec = async (cmd) => {
+        callOrder.push(cmd);
+        if (cmd.includes("--fix")) {
+          fixerCompleted = true;
+          return { stdout: "fixed files", stderr: "" };
+        }
+        assert.strictEqual(
+          fixerCompleted,
+          true,
+          "Validation commands must run only after fixer completes",
+        );
+        return { stdout: `passed: ${cmd}`, stderr: "" };
+      };
+
+      const result = await runQAPipeline({ fix: true, execFn: mockExec });
+
+      assert.strictEqual(result.success, true);
+      assert.strictEqual(
+        callOrder[0],
+        "node .gemini/skills/code-validation/scripts/lint.js all --fix",
+      );
+      assert.strictEqual(callOrder.length, 3);
+      assert.ok(result.stdout.includes("fixed files"));
+    },
+  );
+
+  await t.test("supports custom fixerCommand when fix is true", async () => {
     const callOrder = [];
-    let fixerCompleted = false;
-
     const mockExec = async (cmd) => {
       callOrder.push(cmd);
-      if (cmd.includes('--fix')) {
-        fixerCompleted = true;
-        return { stdout: 'fixed files', stderr: '' };
-      }
-      assert.strictEqual(fixerCompleted, true, 'Validation commands must run only after fixer completes');
-      return { stdout: `passed: ${cmd}`, stderr: '' };
-    };
-
-    const result = await runQAPipeline({ fix: true, execFn: mockExec });
-
-    assert.strictEqual(result.success, true);
-    assert.strictEqual(callOrder[0], 'node .gemini/skills/code-validation/scripts/lint.js all --fix');
-    assert.strictEqual(callOrder.length, 3);
-    assert.ok(result.stdout.includes('fixed files'));
-  });
-
-  await t.test('supports custom fixerCommand when fix is true', async () => {
-    const callOrder = [];
-    const mockExec = async (cmd) => {
-      callOrder.push(cmd);
-      return { stdout: `ran: ${cmd}`, stderr: '' };
+      return { stdout: `ran: ${cmd}`, stderr: "" };
     };
 
     const result = await runQAPipeline({
       fix: true,
       execFn: mockExec,
-      fixerCommand: 'npm run lint -- --fix',
-      commands: ['npm test'],
+      fixerCommand: "npm run lint -- --fix",
+      commands: ["npm test"],
     });
 
     assert.strictEqual(result.success, true);
-    assert.strictEqual(callOrder[0], 'npm run lint -- --fix');
-    assert.strictEqual(callOrder[1], 'npm test');
+    assert.strictEqual(callOrder[0], "npm run lint -- --fix");
+    assert.strictEqual(callOrder[1], "npm test");
   });
 
-  await t.test('handles fixer failure and reports failure without throwing', async () => {
-    const mockExec = async (cmd) => {
-      if (cmd.includes('--fix')) {
-        const err = new Error('Fixer failed');
-        err.stdout = '';
-        err.stderr = 'Syntax error preventing automatic fix';
+  await t.test(
+    "handles fixer failure and reports failure without throwing",
+    async () => {
+      const mockExec = async (cmd) => {
+        if (cmd.includes("--fix")) {
+          const err = new Error("Fixer failed");
+          err.stdout = "";
+          err.stderr = "Syntax error preventing automatic fix";
+          throw err;
+        }
+        return { stdout: "ok", stderr: "" };
+      };
+
+      const result = await runQAPipeline({ fix: true, execFn: mockExec });
+
+      assert.strictEqual(result.success, false);
+      assert.ok(
+        result.stderr.includes("Syntax error preventing automatic fix"),
+      );
+    },
+  );
+
+  await t.test(
+    "safely string-casts Buffer or non-string stdout and stderr error properties",
+    async () => {
+      const mockExec = async (cmd) => {
+        if (cmd.includes("--fix")) {
+          const err = new Error("Process exited with code 1");
+          err.stdout = Buffer.from("fix stdout buffer");
+          err.stderr = Buffer.from("fix stderr buffer");
+          throw err;
+        }
+        const err = new Error("Validation failed");
+        err.stdout = 12345;
+        err.stderr = null;
         throw err;
-      }
-      return { stdout: 'ok', stderr: '' };
-    };
+      };
 
-    const result = await runQAPipeline({ fix: true, execFn: mockExec });
+      const result = await runQAPipeline({ fix: true, execFn: mockExec });
 
-    assert.strictEqual(result.success, false);
-    assert.ok(result.stderr.includes('Syntax error preventing automatic fix'));
+      assert.strictEqual(result.success, false);
+      assert.ok(result.stdout.includes("fix stdout buffer"));
+      assert.ok(result.stderr.includes("fix stderr buffer"));
+      assert.ok(result.stderr.includes("Validation failed"));
+    },
+  );
+
+  await t.test(
+    "safely handles nullish or primitive errors without throwing TypeError",
+    async () => {
+      const mockExec = async (cmd) => {
+        if (cmd.includes("--fix")) {
+          throw null;
+        }
+        throw undefined;
+      };
+
+      const result = await runQAPipeline({ fix: true, execFn: mockExec });
+
+      assert.strictEqual(result.success, false);
+      assert.strictEqual(typeof result.stdout, "string");
+      assert.strictEqual(typeof result.stderr, "string");
+    },
+  );
+});
+
+test("parseOrchestratorArgs CLI argument parsing", async (t) => {
+  await t.test(
+    "enables autoCommit and disables noCommit when --non-interactive and --auto-commit are combined",
+    () => {
+      const opts = parseOrchestratorArgs([
+        "-u",
+        "1",
+        "--non-interactive",
+        "--auto-commit",
+      ]);
+      assert.strictEqual(opts.useCase, "1");
+      assert.strictEqual(opts.nonInteractive, true);
+      assert.strictEqual(opts.autoCommit, true);
+      assert.strictEqual(opts.noCommit, false);
+      assert.strictEqual(opts.approvePlan, true);
+    },
+  );
+
+  await t.test(
+    "defaults noCommit to true when --non-interactive is used without --auto-commit",
+    () => {
+      const opts = parseOrchestratorArgs(["-u", "1", "--non-interactive"]);
+      assert.strictEqual(opts.nonInteractive, true);
+      assert.strictEqual(opts.noCommit, true);
+      assert.strictEqual(opts.autoCommit, false);
+    },
+  );
+
+  await t.test(
+    "rejects conflicting --no-commit and --auto-commit flags with error",
+    () => {
+      const opts = parseOrchestratorArgs([
+        "-u",
+        "1",
+        "--no-commit",
+        "--auto-commit",
+      ]);
+      assert.ok(
+        opts.error &&
+          opts.error.includes(
+            "Cannot specify both --no-commit and --auto-commit simultaneously",
+          ),
+      );
+    },
+  );
+
+  await t.test(
+    "rejects conflicting --skip-commit and --auto-commit flags with error",
+    () => {
+      const opts = parseOrchestratorArgs([
+        "-u",
+        "1",
+        "--skip-commit",
+        "--auto-commit",
+      ]);
+      assert.ok(
+        opts.error &&
+          opts.error.includes(
+            "Cannot specify both --no-commit and --auto-commit simultaneously",
+          ),
+      );
+    },
+  );
+
+  await t.test(
+    "keeps nonInteractive false when --yes or --no-commit is passed without --non-interactive",
+    () => {
+      const optsYes = parseOrchestratorArgs(["-u", "1", "--yes"]);
+      assert.strictEqual(optsYes.nonInteractive, false);
+      assert.strictEqual(optsYes.approvePlan, true);
+
+      const optsNoCommit = parseOrchestratorArgs(["-u", "1", "--no-commit"]);
+      assert.strictEqual(optsNoCommit.nonInteractive, false);
+      assert.strictEqual(optsNoCommit.noCommit, true);
+    },
+  );
+});
+
+test("isFileInReviewScope review scope filtering", async (t) => {
+  await t.test("returns true when scope is null or undefined", () => {
+    assert.strictEqual(isFileInReviewScope("any/file.js", null), true);
+    assert.strictEqual(isFileInReviewScope("any/file.js", undefined), true);
   });
 
-  await t.test('safely string-casts Buffer or non-string stdout and stderr error properties', async () => {
-    const mockExec = async (cmd) => {
-      if (cmd.includes('--fix')) {
-        const err = new Error('Process exited with code 1');
-        err.stdout = Buffer.from('fix stdout buffer');
-        err.stderr = Buffer.from('fix stderr buffer');
-        throw err;
-      }
-      const err = new Error('Validation failed');
-      err.stdout = 12345;
-      err.stderr = null;
-      throw err;
-    };
-
-    const result = await runQAPipeline({ fix: true, execFn: mockExec });
-
-    assert.strictEqual(result.success, false);
-    assert.ok(result.stdout.includes('fix stdout buffer'));
-    assert.ok(result.stderr.includes('fix stderr buffer'));
-    assert.ok(result.stderr.includes('Validation failed'));
+  await t.test("matches exact file paths in scope", () => {
+    const scope = new Set(["src/index.js", "README.md"]);
+    assert.strictEqual(isFileInReviewScope("src/index.js", scope), true);
+    assert.strictEqual(isFileInReviewScope("README.md", scope), true);
+    assert.strictEqual(isFileInReviewScope("src/other.js", scope), false);
   });
 
-  await t.test('safely handles nullish or primitive errors without throwing TypeError', async () => {
-    const mockExec = async (cmd) => {
-      if (cmd.includes('--fix')) {
-        throw null;
-      }
-      throw undefined;
-    };
+  await t.test(
+    "matches descendant files under directory tokens with trailing slash",
+    () => {
+      const scope = new Set(["new-skill/"]);
+      assert.strictEqual(
+        isFileInReviewScope("new-skill/SKILL.md", scope),
+        true,
+      );
+      assert.strictEqual(
+        isFileInReviewScope("new-skill/scripts/run.js", scope),
+        true,
+      );
+      assert.strictEqual(
+        isFileInReviewScope("other-skill/SKILL.md", scope),
+        false,
+      );
+    },
+  );
 
-    const result = await runQAPipeline({ fix: true, execFn: mockExec });
+  await t.test(
+    "matches descendant files under directory tokens without trailing slash",
+    () => {
+      const scope = new Set(["new-skill"]);
+      assert.strictEqual(
+        isFileInReviewScope("new-skill/SKILL.md", scope),
+        true,
+      );
+      assert.strictEqual(
+        isFileInReviewScope("new-skill/scripts/run.js", scope),
+        true,
+      );
+    },
+  );
 
-    assert.strictEqual(result.success, false);
-    assert.strictEqual(typeof result.stdout, 'string');
-    assert.strictEqual(typeof result.stderr, 'string');
-  });
+  await t.test(
+    "prevents false positive substring matches on similarly named paths",
+    () => {
+      const scope = new Set(["new-skill", "test/dir/"]);
+      assert.strictEqual(
+        isFileInReviewScope("new-skill-extra/file.js", scope),
+        false,
+      );
+      assert.strictEqual(
+        isFileInReviewScope("test/dir-other/file.js", scope),
+        false,
+      );
+    },
+  );
+
+  await t.test(
+    "detects descendant files under out-of-scope untracked directory tokens",
+    () => {
+      const initialUnstagedPaths = new Set(["unrelated-dir/"]);
+      assert.strictEqual(
+        isFileInReviewScope("unrelated-dir/subfile.js", initialUnstagedPaths),
+        true,
+      );
+      assert.strictEqual(
+        isFileInReviewScope(
+          "unrelated-dir/nested/deep.txt",
+          initialUnstagedPaths,
+        ),
+        true,
+      );
+      assert.strictEqual(
+        isFileInReviewScope("related-dir/file.js", initialUnstagedPaths),
+        false,
+      );
+    },
+  );
 });

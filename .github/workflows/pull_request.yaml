@@ -17,7 +17,7 @@ permissions: {}
 
 jobs:
   terraform:
-    name: 'Terraform'
+    name: "Terraform"
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/rancher/ci-image/nix:20260603-18
@@ -36,7 +36,7 @@ jobs:
         run: bash .github/workflows/scripts/nix-run.sh "bash .github/workflows/scripts/lint-terraform.sh"
 
   actionlint:
-    name: 'Lint Workflows'
+    name: "Lint Workflows"
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/rancher/ci-image/nix:20260603-18
@@ -55,7 +55,7 @@ jobs:
         run: bash .github/workflows/scripts/nix-run.sh "bash .github/workflows/scripts/action-lint.sh"
 
   shellcheck:
-    name: 'Shellcheck'
+    name: "Shellcheck"
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/rancher/ci-image/nix:20260603-18
@@ -74,7 +74,7 @@ jobs:
         run: bash .github/workflows/scripts/nix-run.sh "bash .github/workflows/scripts/shell-check.sh"
 
   validate-commit-message:
-    name: 'Validate Commit Message'
+    name: "Validate Commit Message"
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/rancher/ci-image/nix:20260603-18
@@ -95,7 +95,7 @@ jobs:
           bash .github/workflows/scripts/nix-run.sh "bash .github/workflows/scripts/check-commit-message.sh $PR_NUMBER"
 
   gitleaks:
-    name: 'Scan for Secrets'
+    name: "Scan for Secrets"
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/rancher/ci-image/nix:20260603-18
@@ -115,7 +115,7 @@ jobs:
         continue-on-error: true
 
   test-compile-check:
-    name: 'Compile Check Tests'
+    name: "Compile Check Tests"
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/rancher/ci-image/nix:20260603-18
@@ -134,7 +134,7 @@ jobs:
         run: bash .github/workflows/scripts/nix-run.sh "bash .github/workflows/scripts/test-compile-check.sh"
 
   lint-tests:
-    name: 'Lint Tests'
+    name: "Lint Tests"
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/rancher/ci-image/nix:20260603-18

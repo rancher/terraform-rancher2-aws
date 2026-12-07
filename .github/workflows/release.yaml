@@ -3,7 +3,7 @@ name: release
 on:
   push:
     branches:
-    - main
+      - main
 
 env:
   AWS_REGION: us-west-2
@@ -29,7 +29,7 @@ permissions: {}
 
 jobs:
   release:
-    name: 'Release'
+    name: "Release"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -72,7 +72,7 @@ jobs:
             await script.default({ github, context, core, process });
 
   lint:
-    name: 'Lint'
+    name: "Lint"
     needs:
       - release
     if: needs.release.outputs.release_pr
@@ -95,7 +95,7 @@ jobs:
         run: bash .github/workflows/scripts/nix-run.sh "./run_tests.sh --lint-only"
 
   test:
-    name: 'Test - ${{ matrix.test }}'
+    name: "Test - ${{ matrix.test }}"
     needs:
       - release
       - lint
@@ -142,7 +142,7 @@ jobs:
         run: bash .github/workflows/scripts/nix-run.sh "bash .github/workflows/scripts/run-tests.sh -t ${{ matrix.test }}"
 
   cleanup:
-    name: 'Cleanup - ${{ matrix.test }}'
+    name: "Cleanup - ${{ matrix.test }}"
     needs:
       - release
       - test
@@ -187,7 +187,7 @@ jobs:
         run: bash .github/workflows/scripts/nix-run.sh "bash .github/workflows/scripts/cleanup-tests.sh"
 
   report:
-    name: 'Report'
+    name: "Report"
     needs:
       - release
       - test

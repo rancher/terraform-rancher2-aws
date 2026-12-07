@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { simpleGit } from 'simple-git';
+import { simpleGit } from "simple-git";
 
 /**
  * Unstages files from the git index safely.
@@ -9,29 +9,46 @@ import { simpleGit } from 'simple-git';
  * @param {boolean} [params.all]
  * @returns {Promise<Array<string>>} List of unstaged files
  */
-export async function unstageFiles({ git = simpleGit(), files = [], all = false }) {
+export async function unstageFiles({
+  git = simpleGit(),
+  files = [],
+  all = false,
+}) {
   if (all) {
-    let rawStaged = '';
+    let rawStaged = "";
     try {
-      rawStaged = await git.raw(['-c', 'core.quotepath=false', 'diff', '--name-only', '--cached']);
+      rawStaged = await git.raw([
+        "-c",
+        "core.quotepath=false",
+        "diff",
+        "--name-only",
+        "--cached",
+      ]);
     } catch {
       try {
-        const stageOutput = await git.raw(['-c', 'core.quotepath=false', 'ls-files', '--stage']);
+        const stageOutput = await git.raw([
+          "-c",
+          "core.quotepath=false",
+          "ls-files",
+          "--stage",
+        ]);
         rawStaged = stageOutput
-          .split('\n')
+          .split("\n")
           .map((l) => {
-            const tabIdx = l.indexOf('\t');
-            return tabIdx !== -1 ? l.slice(tabIdx + 1).replace(/^"(.*)"$/, '$1') : '';
+            const tabIdx = l.indexOf("\t");
+            return tabIdx !== -1
+              ? l.slice(tabIdx + 1).replace(/^"(.*)"$/, "$1")
+              : "";
           })
           .filter(Boolean)
-          .join('\n');
+          .join("\n");
       } catch {
         // Fall through
       }
     }
     const stagedFiles = rawStaged
-      .split('\n')
-      .map((l) => l.trim().replace(/^"(.*)"$/, '$1'))
+      .split("\n")
+      .map((l) => l.trim().replace(/^"(.*)"$/, "$1"))
       .filter(Boolean);
 
     if (stagedFiles.length === 0) {
@@ -39,21 +56,21 @@ export async function unstageFiles({ git = simpleGit(), files = [], all = false 
     }
 
     try {
-      await git.reset(['HEAD', '--']);
+      await git.reset(["HEAD", "--"]);
     } catch {
-      await git.raw(['rm', '--cached', '-r', '.']);
+      await git.raw(["rm", "--cached", "-r", "."]);
     }
     return stagedFiles;
   }
 
   if (!files || files.length === 0) {
-    throw new Error('No files specified to unstage.');
+    throw new Error("No files specified to unstage.");
   }
 
   try {
-    await git.reset(['HEAD', '--', ...files]);
+    await git.reset(["HEAD", "--", ...files]);
   } catch {
-    await git.raw(['rm', '--cached', '--', ...files]);
+    await git.raw(["rm", "--cached", "--", ...files]);
   }
   return files;
 }
@@ -74,33 +91,36 @@ Options:
 
 async function main() {
   const rawArgs = process.argv.slice(2);
-  if (rawArgs.includes('-h') || rawArgs.includes('--help')) {
+  if (rawArgs.includes("-h") || rawArgs.includes("--help")) {
     printHelp();
     process.exit(0);
   }
 
   const args = process.argv.slice(2);
   if (args.length === 0) {
-    console.error('Usage: unstage-files.js <file1> [file2...] | --all');
+    console.error("Usage: unstage-files.js <file1> [file2...] | --all");
     process.exit(1);
   }
 
-  const all = args.includes('--all') || args.includes('-A');
-  const files = args.filter((a) => a !== '--all' && a !== '-A' && a !== '--');
+  const all = args.includes("--all") || args.includes("-A");
+  const files = args.filter((a) => a !== "--all" && a !== "-A" && a !== "--");
 
   try {
     const unstaged = await unstageFiles({ files, all });
     if (unstaged.length === 0) {
-      console.log('No staged files to unstage.');
+      console.log("No staged files to unstage.");
       return;
     }
-    console.log(`✅ Successfully unstaged: ${unstaged.join(', ')}`);
+    console.log(`✅ Successfully unstaged: ${unstaged.join(", ")}`);
   } catch (err) {
     console.error(`❌ Error: ${err.message}`);
     process.exit(1);
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ''))) {
+if (
+  process.argv[1] &&
+  import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ""))
+) {
   main();
 }

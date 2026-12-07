@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-import { Buffer } from 'node:buffer';
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { getCurrentBranch, getOctokit, getRepoDetails } from './auth.js';
-import { findFailedRuns } from './find_failed_runs.js';
+import { Buffer } from "node:buffer";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { getCurrentBranch, getOctokit, getRepoDetails } from "./auth.js";
+import { findFailedRuns } from "./find_failed_runs.js";
 
 /**
  * Downloads logs for a workflow run and saves them locally.
@@ -16,7 +16,14 @@ import { findFailedRuns } from './find_failed_runs.js';
  * @param {boolean} [params.failedOnly=false]
  * @returns {Promise<{outputDir: string, jobsCount: number}>}
  */
-export async function downloadLogs({ octokit, owner, repo, runId, outputDir, failedOnly = false }) {
+export async function downloadLogs({
+  octokit,
+  owner,
+  repo,
+  runId,
+  outputDir,
+  failedOnly = false,
+}) {
   await fs.mkdir(outputDir, { recursive: true });
 
   // List all jobs for the workflow run across all pages
@@ -37,7 +44,10 @@ export async function downloadLogs({ octokit, owner, repo, runId, outputDir, fai
 
   const targetJobs = failedOnly
     ? jobs.filter(
-        (j) => j.conclusion === 'failure' || j.conclusion === 'timed_out' || j.conclusion === 'startup_failure',
+        (j) =>
+          j.conclusion === "failure" ||
+          j.conclusion === "timed_out" ||
+          j.conclusion === "startup_failure",
       )
     : jobs;
 
@@ -45,23 +55,31 @@ export async function downloadLogs({ octokit, owner, repo, runId, outputDir, fai
 
   for (const job of targetJobs) {
     try {
-      const response = await octokit.rest.actions.downloadJobLogsForWorkflowRun({
-        owner,
-        repo,
-        job_id: job.id,
-      });
+      const response = await octokit.rest.actions.downloadJobLogsForWorkflowRun(
+        {
+          owner,
+          repo,
+          job_id: job.id,
+        },
+      );
 
       let logText;
       if (Buffer.isBuffer(response.data)) {
-        logText = response.data.toString('utf8');
-      } else if (response.data instanceof ArrayBuffer || ArrayBuffer.isView(response.data)) {
-        logText = Buffer.from(response.data).toString('utf8');
+        logText = response.data.toString("utf8");
+      } else if (
+        response.data instanceof ArrayBuffer ||
+        ArrayBuffer.isView(response.data)
+      ) {
+        logText = Buffer.from(response.data).toString("utf8");
       } else {
-        logText = typeof response.data === 'string' ? response.data : String(response.data);
+        logText =
+          typeof response.data === "string"
+            ? response.data
+            : String(response.data);
       }
-      const safeJobName = job.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const safeJobName = job.name.replace(/[^a-zA-Z0-9._-]/g, "_");
       const filePath = path.join(outputDir, `job-${job.id}-${safeJobName}.log`);
-      await fs.writeFile(filePath, logText, 'utf8');
+      await fs.writeFile(filePath, logText, "utf8");
       savedCount++;
     } catch {
       // Some jobs might not have logs available yet
@@ -91,13 +109,13 @@ export function parseDownloadArgs(args = []) {
   const positional = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--failed-only' || arg === '-f') {
+    if (arg === "--failed-only" || arg === "-f") {
       failedOnly = true;
-    } else if ((arg === '-o' || arg === '--output') && i + 1 < args.length) {
+    } else if ((arg === "-o" || arg === "--output") && i + 1 < args.length) {
       outputDir = args[++i];
-    } else if (arg.startsWith('--output=') || arg.startsWith('-o=')) {
-      outputDir = arg.slice(arg.indexOf('=') + 1);
-    } else if (arg && !arg.startsWith('-')) {
+    } else if (arg.startsWith("--output=") || arg.startsWith("-o=")) {
+      outputDir = arg.slice(arg.indexOf("=") + 1);
+    } else if (arg && !arg.startsWith("-")) {
       positional.push(arg);
     }
   }
@@ -105,11 +123,11 @@ export function parseDownloadArgs(args = []) {
   if (positional.length > 0) {
     const first = positional[0];
     if (/^#?\d+$/.test(first)) {
-      runId = parseInt(first.replace(/^#/, ''), 10);
+      runId = parseInt(first.replace(/^#/, ""), 10);
       if (positional.length > 1 && !outputDir) {
         outputDir = positional[1];
       }
-    } else if (first === 'current') {
+    } else if (first === "current") {
       runId = null;
       if (positional.length > 1 && !outputDir) {
         outputDir = positional[1];
@@ -119,7 +137,7 @@ export function parseDownloadArgs(args = []) {
         outputDir = first;
       }
       if (positional.length > 1 && /^#?\d+$/.test(positional[1])) {
-        runId = parseInt(positional[1].replace(/^#/, ''), 10);
+        runId = parseInt(positional[1].replace(/^#/, ""), 10);
       }
     }
   }
@@ -155,11 +173,15 @@ Environment Variables:
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.includes('-h') || args.includes('--help')) {
+  if (args.includes("-h") || args.includes("--help")) {
     printHelp();
     process.exit(0);
   }
-  const { runId: parsedRunId, outputDir: parsedOutputDir, failedOnly } = parseDownloadArgs(args);
+  const {
+    runId: parsedRunId,
+    outputDir: parsedOutputDir,
+    failedOnly,
+  } = parseDownloadArgs(args);
   let runId = parsedRunId;
   let outputDir = parsedOutputDir;
 
@@ -168,10 +190,16 @@ async function main() {
 
   if (!runId) {
     const branch = await getCurrentBranch();
-    console.log(`Finding latest failed run for branch '${branch || 'all'}'...`);
-    const failedRuns = await findFailedRuns({ octokit, owner, repo, branch, limit: 1 });
+    console.log(`Finding latest failed run for branch '${branch || "all"}'...`);
+    const failedRuns = await findFailedRuns({
+      octokit,
+      owner,
+      repo,
+      branch,
+      limit: 1,
+    });
     if (failedRuns.length === 0) {
-      console.log('No failed workflow runs found to download logs for.');
+      console.log("No failed workflow runs found to download logs for.");
       return;
     }
     runId = failedRuns[0].id;
@@ -181,8 +209,10 @@ async function main() {
   }
 
   try {
-    const scopeDesc = failedOnly ? 'failed job logs' : 'job logs';
-    console.log(`Downloading ${scopeDesc} for run #${runId} to ${outputDir}...`);
+    const scopeDesc = failedOnly ? "failed job logs" : "job logs";
+    console.log(
+      `Downloading ${scopeDesc} for run #${runId} to ${outputDir}...`,
+    );
     const result = await downloadLogs({
       octokit,
       owner,
@@ -191,13 +221,18 @@ async function main() {
       outputDir,
       failedOnly,
     });
-    console.log(`✅ Successfully saved ${result.jobsCount} job log(s) to: ${result.outputDir}`);
+    console.log(
+      `✅ Successfully saved ${result.jobsCount} job log(s) to: ${result.outputDir}`,
+    );
   } catch (err) {
     console.error(`❌ Error downloading logs: ${err.message}`);
     process.exit(1);
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ''))) {
+if (
+  process.argv[1] &&
+  import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ""))
+) {
   main();
 }

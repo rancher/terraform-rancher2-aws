@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { simpleGit } from 'simple-git';
-import { PREFERRED_DEFAULT_BRANCHES } from './create-branch.js';
+import { simpleGit } from "simple-git";
+import { PREFERRED_DEFAULT_BRANCHES } from "./create-branch.js";
 
 /**
  * Gets diff between current branch and base branch (main/master).
@@ -13,7 +13,7 @@ import { PREFERRED_DEFAULT_BRANCHES } from './create-branch.js';
  * @returns {Promise<string>}
  */
 export async function getBranchChanges({
-  git = simpleGit({ config: ['core.quotepath=false'] }),
+  git = simpleGit({ config: ["core.quotepath=false"] }),
   baseBranch,
   files = [],
   statOnly = false,
@@ -49,16 +49,16 @@ export async function getBranchChanges({
       }
     }
     if (!base) {
-      base = 'main';
+      base = "main";
     }
   }
 
   let mergeBase;
   try {
-    mergeBase = (await git.raw(['merge-base', base, 'HEAD'])).trim();
+    mergeBase = (await git.raw(["merge-base", base, "HEAD"])).trim();
   } catch {
     try {
-      await git.raw(['rev-parse', '--verify', base]);
+      await git.raw(["rev-parse", "--verify", base]);
       mergeBase = base;
     } catch {
       throw new Error(`Base reference '${base}' is invalid or unresolvable.`);
@@ -70,27 +70,28 @@ export async function getBranchChanges({
 
   const extraFlags = [];
   if (statOnly) {
-    extraFlags.push('--stat');
+    extraFlags.push("--stat");
   }
   if (nameOnly) {
-    extraFlags.push('--name-only');
+    extraFlags.push("--name-only");
   }
 
-  const fileArgs = files && files.length > 0 ? files.filter((f) => f !== '--') : [];
+  const fileArgs =
+    files && files.length > 0 ? files.filter((f) => f !== "--") : [];
   if (git.raw) {
     try {
       const rawDiff = await git.raw([
-        '-c',
-        'core.quotepath=false',
-        'diff',
-        '--no-ext-diff',
-        '--no-color',
+        "-c",
+        "core.quotepath=false",
+        "diff",
+        "--no-ext-diff",
+        "--no-color",
         ...extraFlags,
         mergeBase,
-        '--',
+        "--",
         ...fileArgs,
       ]);
-      if (typeof rawDiff === 'string') {
+      if (typeof rawDiff === "string") {
         return rawDiff;
       }
     } catch {
@@ -101,9 +102,16 @@ export async function getBranchChanges({
     // Fallback `git.diff` strictly appends to `git diff` and cannot accept global `-c` flags inline.
     // It relies entirely on the injected `git` instance having been configured with `core.quotepath=false`
     // at instantiation (e.g. `simpleGit({ config: ['core.quotepath=false'] })`) to prevent octal-escaped paths.
-    return await git.diff(['--no-ext-diff', '--no-color', ...extraFlags, mergeBase, '--', ...fileArgs]);
+    return await git.diff([
+      "--no-ext-diff",
+      "--no-color",
+      ...extraFlags,
+      mergeBase,
+      "--",
+      ...fileArgs,
+    ]);
   }
-  return '';
+  return "";
 }
 
 /**
@@ -129,35 +137,35 @@ export function parseBranchChangesArgs(args = []) {
       files.push(arg);
       continue;
     }
-    if (arg === '--') {
+    if (arg === "--") {
       separatorReached = true;
       continue;
     }
-    if (arg === '--stat') {
+    if (arg === "--stat") {
       statOnly = true;
-    } else if (arg === '--name-only') {
+    } else if (arg === "--name-only") {
       nameOnly = true;
-    } else if (arg === '-b' || arg === '--base') {
+    } else if (arg === "-b" || arg === "--base") {
       if (i + 1 < args.length) {
         baseBranch = args[++i];
       } else {
         throw new Error(`Flag '${arg}' requires a value.`);
       }
-    } else if (arg.startsWith('-b=') || arg.startsWith('--base=')) {
-      baseBranch = arg.slice(arg.indexOf('=') + 1);
-    } else if (!baseBranch && !arg.startsWith('-')) {
+    } else if (arg.startsWith("-b=") || arg.startsWith("--base=")) {
+      baseBranch = arg.slice(arg.indexOf("=") + 1);
+    } else if (!baseBranch && !arg.startsWith("-")) {
       if (
         PREFERRED_DEFAULT_BRANCHES.includes(arg) ||
-        arg.startsWith('origin/') ||
-        arg.startsWith('upstream/') ||
-        arg.startsWith('remotes/') ||
-        arg.startsWith('refs/')
+        arg.startsWith("origin/") ||
+        arg.startsWith("upstream/") ||
+        arg.startsWith("remotes/") ||
+        arg.startsWith("refs/")
       ) {
         baseBranch = arg;
       } else {
         files.push(arg);
       }
-    } else if (!arg.startsWith('-')) {
+    } else if (!arg.startsWith("-")) {
       files.push(arg);
     }
   }
@@ -183,28 +191,38 @@ Options:
 
 async function main() {
   const rawArgs = process.argv.slice(2);
-  if (rawArgs.includes('-h') || rawArgs.includes('--help')) {
+  if (rawArgs.includes("-h") || rawArgs.includes("--help")) {
     printHelp();
     process.exit(0);
   }
 
   try {
-    const { baseBranch, files, statOnly, nameOnly } = parseBranchChangesArgs(process.argv.slice(2));
+    const { baseBranch, files, statOnly, nameOnly } = parseBranchChangesArgs(
+      process.argv.slice(2),
+    );
 
-    const diff = await getBranchChanges({ baseBranch, files, statOnly, nameOnly });
+    const diff = await getBranchChanges({
+      baseBranch,
+      files,
+      statOnly,
+      nameOnly,
+    });
     if (!diff.trim()) {
       if (!nameOnly) {
-        console.log('No branch changes found relative to base branch.');
+        console.log("No branch changes found relative to base branch.");
       }
       return;
     }
-    process.stdout.write(diff.endsWith('\n') ? diff : diff + '\n');
+    process.stdout.write(diff.endsWith("\n") ? diff : diff + "\n");
   } catch (err) {
     console.error(`❌ Error: ${err?.message || err}`);
     process.exit(1);
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ''))) {
+if (
+  process.argv[1] &&
+  import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ""))
+) {
   main();
 }

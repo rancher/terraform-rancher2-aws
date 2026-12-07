@@ -1,5 +1,5 @@
-import { stdin as input, stdout as output } from 'node:process';
-import * as readline from 'node:readline/promises';
+import { stdin as input, stdout as output } from "node:process";
+import * as readline from "node:readline/promises";
 
 /**
  * Returns the maximum turns allowed for a given model tier.
@@ -21,14 +21,21 @@ export function getMaxTurnsForModel(modelName, models = null) {
     }
   }
 
-  if (typeof modelName === 'string') {
-    if (modelName === 'gemini-3.1-pro-preview' || modelName.includes('pro')) {
+  if (typeof modelName === "string") {
+    if (modelName === "gemini-3.1-pro-preview" || modelName.includes("pro")) {
       return 10;
     }
-    if (modelName === 'gemini-3.1-flash-lite' || modelName.includes('flash-lite')) {
+    if (
+      modelName === "gemini-3.1-flash-lite" ||
+      modelName.includes("flash-lite")
+    ) {
       return 2;
     }
-    if (modelName === 'gemini-3.8-flash' || modelName === 'gemini-3.5-flash' || modelName.includes('flash')) {
+    if (
+      modelName === "gemini-3.8-flash" ||
+      modelName === "gemini-3.5-flash" ||
+      modelName.includes("flash")
+    ) {
       return 5;
     }
   }
@@ -44,23 +51,25 @@ export function getMaxTurnsForModel(modelName, models = null) {
  * @returns {string} The normalized intent reason, or empty string
  */
 export function extractIntent(text) {
-  if (typeof text !== 'string') {
-    return '';
+  if (typeof text !== "string") {
+    return "";
   }
   const trimmed = text.trim();
   if (!trimmed) {
-    return '';
+    return "";
   }
-  const match = trimmed.match(/(?:^|\n)\s*(?:(?:[-*>]|#{1,6})+\s+)?[_*]{0,2}Intent[_*]{0,2}:[_*]{0,2}\s*([\s\S]+)$/i);
+  const match = trimmed.match(
+    /(?:^|\n)\s*(?:(?:[-*>]|#{1,6})+\s+)?[_*]{0,2}Intent[_*]{0,2}:[_*]{0,2}\s*([\s\S]+)$/i,
+  );
   if (!match || !match[1]) {
-    return '';
+    return "";
   }
   const reason = match[1]
     .trim()
-    .replace(/^[*_]+/, '')
-    .replace(/[*_]+$/, '')
+    .replace(/^[*_]+/, "")
+    .replace(/[*_]+$/, "")
     .trim();
-  return reason.replace(/^(to\s+)/i, '');
+  return reason.replace(/^(to\s+)/i, "");
 }
 
 /**
@@ -72,24 +81,24 @@ export function extractIntent(text) {
  */
 export function bumpTurnCapacity(agent, session, delta) {
   if (agent) {
-    if (typeof agent.maxTurns === 'number') {
+    if (typeof agent.maxTurns === "number") {
       agent.maxTurns += delta;
     }
-    if (typeof agent.max_turns === 'number') {
+    if (typeof agent.max_turns === "number") {
       agent.max_turns += delta;
     }
-    if (agent.config && typeof agent.config.maxTurns === 'number') {
+    if (agent.config && typeof agent.config.maxTurns === "number") {
       agent.config.maxTurns += delta;
     }
-    if (agent.config && typeof agent.config.max_turns === 'number') {
+    if (agent.config && typeof agent.config.max_turns === "number") {
       agent.config.max_turns += delta;
     }
   }
   if (session && session.config) {
-    if (typeof session.config.maxTurns === 'number') {
+    if (typeof session.config.maxTurns === "number") {
       session.config.maxTurns += delta;
     }
-    if (typeof session.config.max_turns === 'number') {
+    if (typeof session.config.max_turns === "number") {
       session.config.max_turns += delta;
     }
   }
@@ -115,27 +124,39 @@ export async function promptTurnBudgetExhaustion(
   ioOptions = {},
   logger = () => {},
 ) {
-  logger(`[Turn Limit Reached] Turns executed: ${turnsExecuted}/${currentTurnBudget}. Pausing for user decision.`);
-  console.log(`\n\n⚠️ Turn budget reached (${turnsExecuted}/${currentTurnBudget} turns).`);
+  logger(
+    `[Turn Limit Reached] Turns executed: ${turnsExecuted}/${currentTurnBudget}. Pausing for user decision.`,
+  );
+  console.log(
+    `\n\n⚠️ Turn budget reached (${turnsExecuted}/${currentTurnBudget} turns).`,
+  );
 
   const rlInput = ioOptions.input || input;
   const rlOutput = ioOptions.output || output;
 
-  const isInteractive = Boolean(ioOptions.rl || ioOptions.input || rlInput.isTTY);
+  const isInteractive = Boolean(
+    ioOptions.rl || ioOptions.input || rlInput.isTTY,
+  );
   if (!isInteractive) {
-    logger(`[DEBUG] Non-interactive environment detected before turn limit prompt. Defaulting to stop.`);
-    console.log('\n🛑 Non-interactive environment detected. Gracefully aborting agent session.\n');
+    logger(
+      `[DEBUG] Non-interactive environment detected before turn limit prompt. Defaulting to stop.`,
+    );
+    console.log(
+      "\n🛑 Non-interactive environment detected. Gracefully aborting agent session.\n",
+    );
     controller?.abort();
     return { shouldContinue: false, newBudget: currentTurnBudget };
   }
 
   const ownsRl = !ioOptions.rl;
-  const rl = ioOptions.rl || readline.createInterface({ input: rlInput, output: rlOutput });
+  const rl =
+    ioOptions.rl ||
+    readline.createInterface({ input: rlInput, output: rlOutput });
   try {
     let answer = null;
     let attempts = 0;
-    const isContinue = (val) => val === '' || val === 'continue';
-    const isStop = (val) => val === 'stop' || val === 'ctrl+c' || val === '^c';
+    const isContinue = (val) => val === "" || val === "continue";
+    const isStop = (val) => val === "stop" || val === "ctrl+c" || val === "^c";
 
     while (answer === null && attempts < 5) {
       attempts++;
@@ -146,42 +167,46 @@ export async function promptTurnBudgetExhaustion(
         );
       } catch (err) {
         logger(`[DEBUG] Readline question error: ${err.message}`);
-        answer = 'stop';
+        answer = "stop";
         break;
       }
       if (response === undefined || response === null) {
-        answer = 'stop';
+        answer = "stop";
         break;
       }
       const trimmed = response.trim().toLowerCase();
       if (isContinue(trimmed)) {
-        answer = 'continue';
+        answer = "continue";
         break;
       }
       if (isStop(trimmed)) {
-        answer = 'stop';
+        answer = "stop";
         break;
       }
 
       if (!rlInput.isTTY && !ioOptions.input && !ioOptions.rl) {
-        logger(`[DEBUG] Non-interactive environment detected at turn limit prompt. Defaulting to stop.`);
-        answer = 'stop';
+        logger(
+          `[DEBUG] Non-interactive environment detected at turn limit prompt. Defaulting to stop.`,
+        );
+        answer = "stop";
         break;
       }
-      console.log("Please hit enter to continue or type ctrl+c / 'stop' to stop.");
+      console.log(
+        "Please hit enter to continue or type ctrl+c / 'stop' to stop.",
+      );
     }
 
-    if (answer !== 'continue' && answer !== 'stop') {
-      answer = 'stop';
+    if (answer !== "continue" && answer !== "stop") {
+      answer = "stop";
     }
 
-    if (answer === 'continue') {
+    if (answer === "continue") {
       logger(`[Turn Limit Reached] User opted to continue session.`);
       console.log(`\n▶️ Resuming / continuing agent workflow...\n`);
       return { shouldContinue: true, newBudget: currentTurnBudget + maxTurns };
     } else {
       logger(`[Turn Limit Aborted] User opted to stop session.`);
-      console.log('\n🛑 Gracefully aborting agent session at user request.\n');
+      console.log("\n🛑 Gracefully aborting agent session at user request.\n");
       if (controller) {
         controller.abort();
       }
@@ -210,21 +235,28 @@ export function syncSessionTools(session) {
     const registry = session.config?.toolRegistry;
     if (client) {
       client.lastUsedModelId = undefined;
-      if (registry && typeof registry.getFunctionDeclarations === 'function') {
-        const modelId = typeof session.config?.getModel === 'function' ? session.config.getModel() : undefined;
+      if (registry && typeof registry.getFunctionDeclarations === "function") {
+        const modelId =
+          typeof session.config?.getModel === "function"
+            ? session.config.getModel()
+            : undefined;
         const declarations = registry.getFunctionDeclarations(modelId);
         const tools =
-          Array.isArray(declarations) && declarations.length > 0 ? [{ functionDeclarations: declarations }] : [];
-        if (typeof client.getChat === 'function') {
+          Array.isArray(declarations) && declarations.length > 0
+            ? [{ functionDeclarations: declarations }]
+            : [];
+        if (typeof client.getChat === "function") {
           const chat = client.getChat();
-          if (chat && typeof chat.setTools === 'function') {
+          if (chat && typeof chat.setTools === "function") {
             chat.setTools(tools);
           }
         }
       }
     }
   } catch (err) {
-    console.debug(`[DEBUG] syncSessionTools defensive sync encountered error: ${err.message}`);
+    console.debug(
+      `[DEBUG] syncSessionTools defensive sync encountered error: ${err.message}`,
+    );
   }
 }
 
@@ -237,15 +269,22 @@ export function syncSessionTools(session) {
  * @param {AbortController} [controller] - The abort controller for the session
  * @returns {Promise<string>} The handoff summary produced by the agent
  */
-export async function requestHandoffSummary(agent, session, logger = () => {}, controller = null) {
-  logger('[Turn Limit Reached] Requesting handoff summary from agent...');
-  console.log('\n⏳ Turn limit reached. Asking agent for a handoff checkpoint summary...\n');
+export async function requestHandoffSummary(
+  agent,
+  session,
+  logger = () => {},
+  controller = null,
+) {
+  logger("[Turn Limit Reached] Requesting handoff summary from agent...");
+  console.log(
+    "\n⏳ Turn limit reached. Asking agent for a handoff checkpoint summary...\n",
+  );
 
   // Increase turn capacity on the agent and session configurations to allow the summary prompt
   bumpTurnCapacity(agent, session, 2);
 
   const handoffPrompt =
-    '⚠️ TURN LIMIT REACHED. Do not invoke any further tools. Output a structured markdown checkpoint summary with: 1) What has been completed so far, 2) Current state of modified files, and 3) The exact remaining steps to complete the task.';
+    "⚠️ TURN LIMIT REACHED. Do not invoke any further tools. Output a structured markdown checkpoint summary with: 1) What has been completed so far, 2) Current state of modified files, and 3) The exact remaining steps to complete the task.";
 
   // Disarm tool execution non-destructively for the handoff turn so tool declarations stay intact
   const registry = session?.config?.toolRegistry;
@@ -253,15 +292,16 @@ export async function requestHandoffSummary(agent, session, logger = () => {}, c
   if (registry?.getAllToolNames && registry?.getTool) {
     for (const name of registry.getAllToolNames()) {
       const tool = registry.getTool(name);
-      if (tool && typeof tool.createInvocation === 'function') {
-        const origCreate = tool._originalCreateInvocation || tool.createInvocation;
+      if (tool && typeof tool.createInvocation === "function") {
+        const origCreate =
+          tool._originalCreateInvocation || tool.createInvocation;
         tool._originalCreateInvocation = origCreate;
         tool.createInvocation = function () {
           return {
             execute: async () => ({
               llmContent:
-                'Tool execution is disabled during handoff checkpoint summary generation. Please output the requested markdown checkpoint summary.',
-              returnDisplay: 'Tool execution disabled during handoff summary.',
+                "Tool execution is disabled during handoff checkpoint summary generation. Please output the requested markdown checkpoint summary.",
+              returnDisplay: "Tool execution disabled during handoff summary.",
             }),
             getDescription: () => `Disarmed: ${name}`,
             getDisplayTitle: () => `Disarmed: ${name}`,
@@ -271,13 +311,13 @@ export async function requestHandoffSummary(agent, session, logger = () => {}, c
           tool.createInvocation = origCreate;
           delete tool._originalCreateInvocation;
         });
-      } else if (tool && typeof tool.execute === 'function') {
+      } else if (tool && typeof tool.execute === "function") {
         const origExec = tool._originalExecute || tool.execute;
         tool._originalExecute = origExec;
         tool.execute = async () => ({
           llmContent:
-            'Tool execution is disabled during handoff checkpoint summary generation. Please output the requested markdown checkpoint summary.',
-          returnDisplay: 'Tool execution disabled during handoff summary.',
+            "Tool execution is disabled during handoff checkpoint summary generation. Please output the requested markdown checkpoint summary.",
+          returnDisplay: "Tool execution disabled during handoff summary.",
         });
         restoreFns.push(() => {
           tool.execute = origExec;
@@ -287,12 +327,12 @@ export async function requestHandoffSummary(agent, session, logger = () => {}, c
     }
   }
 
-  let summary = '';
+  let summary = "";
   try {
     const handoffStream = session.sendStream(handoffPrompt, controller?.signal);
     for await (const chunk of handoffStream) {
-      if (chunk.type === 'content') {
-        const text = chunk.value || '';
+      if (chunk.type === "content") {
+        const text = chunk.value || "";
         process.stdout.write(text);
         summary += text;
       }
@@ -304,7 +344,9 @@ export async function requestHandoffSummary(agent, session, logger = () => {}, c
       try {
         restore();
       } catch (err) {
-        console.debug(`[DEBUG] Failed to restore disarmed tool: ${err.message}`);
+        console.debug(
+          `[DEBUG] Failed to restore disarmed tool: ${err.message}`,
+        );
       }
     }
     syncSessionTools(session);
@@ -339,7 +381,7 @@ export class TurnTracker {
     validateIntent = false,
     requireTopic = false,
     onToolExecution = null,
-    exemptTools = ['no_op'],
+    exemptTools = ["no_op"],
     getTurnText = null,
     maxIntentRetries = 2,
   }) {
@@ -357,13 +399,13 @@ export class TurnTracker {
     this.getTurnText = getTurnText;
     this.maxIntentRetries = maxIntentRetries;
     this.intentRetries = 0;
-    this.lastDeclaredIntent = '';
+    this.lastDeclaredIntent = "";
     this.hasEstablishedTopic = false;
     this.activeTopic = null;
     this._hasSessionEvents = false;
     this._cleanupFns = [];
 
-    if (this.session?.events && typeof this.session.events.on === 'function') {
+    if (this.session?.events && typeof this.session.events.on === "function") {
       this._attachSessionHooks(this.session.events);
     }
     if (this.session?.config?.toolRegistry) {
@@ -378,19 +420,19 @@ export class TurnTracker {
   _attachSessionHooks(events) {
     this._hasSessionEvents = true;
     const onToolCall = (call) => {
-      const name = call?.name || 'unknown_tool';
+      const name = call?.name || "unknown_tool";
       this.onToolCall(name);
     };
     const onToolResult = () => {
       this.onToolResult();
     };
 
-    events.on('tool_call', onToolCall);
-    events.on('tool_result', onToolResult);
+    events.on("tool_call", onToolCall);
+    events.on("tool_result", onToolResult);
 
     this._cleanupFns.push(() => {
-      events.removeListener?.('tool_call', onToolCall);
-      events.removeListener?.('tool_result', onToolResult);
+      events.removeListener?.("tool_call", onToolCall);
+      events.removeListener?.("tool_result", onToolResult);
       this._hasSessionEvents = false;
     });
   }
@@ -400,14 +442,19 @@ export class TurnTracker {
    * @private
    */
   _attachToolRegistryHooks(registry) {
-    if (!registry || typeof registry.getAllToolNames !== 'function') {
+    if (!registry || typeof registry.getAllToolNames !== "function") {
       return;
     }
     const wrapTool = (tool) => {
-      const toolName = tool?.name || tool?.definition?.name || 'tool';
+      const toolName = tool?.name || tool?.definition?.name || "tool";
       const tracker = this;
 
-      const createWrappedExecute = (origExec, invocationArgs = null, invocation = null, capturedCallId = null) => {
+      const createWrappedExecute = (
+        origExec,
+        invocationArgs = null,
+        invocation = null,
+        capturedCallId = null,
+      ) => {
         return async function (...execArgs) {
           const callId =
             capturedCallId ||
@@ -422,18 +469,25 @@ export class TurnTracker {
             const toolArgs =
               invocationArgs !== null &&
               invocationArgs !== undefined &&
-              typeof invocationArgs === 'object' &&
+              typeof invocationArgs === "object" &&
               Object.keys(invocationArgs).length > 0
                 ? invocationArgs
                 : invocation?.params ||
                   invocation?.input ||
-                  (execArgs[0] && typeof execArgs[0] === 'object' ? execArgs[0] : {});
+                  (execArgs[0] && typeof execArgs[0] === "object"
+                    ? execArgs[0]
+                    : {});
 
-            if (toolName === 'update_topic') {
-              const title = toolArgs.title || '';
-              const objective = toolArgs.strategic_intent || '';
-              const summary = toolArgs.summary || '';
-              if (tracker.requireTopic && (!objective || typeof objective !== 'string' || !objective.trim())) {
+            if (toolName === "update_topic") {
+              const title = toolArgs.title || "";
+              const objective = toolArgs.strategic_intent || "";
+              const summary = toolArgs.summary || "";
+              if (
+                tracker.requireTopic &&
+                (!objective ||
+                  typeof objective !== "string" ||
+                  !objective.trim())
+              ) {
                 tracker.refundTurn();
                 return {
                   llmContent: `Topic update rejected: You must provide a granular "strategic_intent" describing your specific objective (e.g., 'Empirically reproduce test failure in parser.test.js').`,
@@ -441,7 +495,11 @@ export class TurnTracker {
                   error: true,
                 };
               }
-              pendingTopic = { title, objective: objective.trim(), summary: summary.trim() };
+              pendingTopic = {
+                title,
+                objective: objective.trim(),
+                summary: summary.trim(),
+              };
             } else if (
               tracker.requireTopic &&
               !tracker.hasEstablishedTopic &&
@@ -455,8 +513,11 @@ export class TurnTracker {
               };
             }
 
-            if (tracker.validateIntent && !tracker.exemptTools.includes(toolName)) {
-              const turnText = tracker.getTurnText ? tracker.getTurnText() : '';
+            if (
+              tracker.validateIntent &&
+              !tracker.exemptTools.includes(toolName)
+            ) {
+              const turnText = tracker.getTurnText ? tracker.getTurnText() : "";
               const declared = extractIntent(turnText);
               if (declared) {
                 tracker.lastDeclaredIntent = declared;
@@ -476,7 +537,10 @@ export class TurnTracker {
             let executionError = false;
             try {
               result = await origExec.apply(this, execArgs);
-              if (pendingTopic && !(result && typeof result === 'object' && result.error === true)) {
+              if (
+                pendingTopic &&
+                !(result && typeof result === "object" && result.error === true)
+              ) {
                 tracker.hasEstablishedTopic = true;
                 tracker.activeTopic = pendingTopic;
               }
@@ -485,17 +549,23 @@ export class TurnTracker {
               executionError = true;
               throw execErr;
             } finally {
-              if (typeof tracker.onToolExecution === 'function') {
+              if (typeof tracker.onToolExecution === "function") {
                 try {
                   tracker.onToolExecution({
                     toolName,
                     callId,
                     args: toolArgs,
                     result,
-                    error: executionError || (result && typeof result === 'object' && result.error === true),
+                    error:
+                      executionError ||
+                      (result &&
+                        typeof result === "object" &&
+                        result.error === true),
                   });
                 } catch (e) {
-                  console.debug(`[DEBUG] onToolExecution hook failed: ${e.message}`);
+                  console.debug(
+                    `[DEBUG] onToolExecution hook failed: ${e.message}`,
+                  );
                 }
               }
             }
@@ -509,17 +579,25 @@ export class TurnTracker {
       if (
         tool &&
         tool.definition &&
-        typeof tool.definition.action === 'function' &&
+        typeof tool.definition.action === "function" &&
         !tool.definition._turnAccountingWrapped
       ) {
         const origAction = tool.definition.action;
-        tool.definition.action = createWrappedExecute(origAction, null, tool.definition);
+        tool.definition.action = createWrappedExecute(
+          origAction,
+          null,
+          tool.definition,
+        );
         tool.definition._turnAccountingWrapped = true;
         this._cleanupFns.push(() => {
           tool.definition.action = origAction;
           delete tool.definition._turnAccountingWrapped;
         });
-      } else if (tool && typeof tool.action === 'function' && !tool._turnAccountingWrapped) {
+      } else if (
+        tool &&
+        typeof tool.action === "function" &&
+        !tool._turnAccountingWrapped
+      ) {
         const origAction = tool.action;
         tool.action = createWrappedExecute(origAction, null, tool);
         tool._turnAccountingWrapped = true;
@@ -527,7 +605,11 @@ export class TurnTracker {
           tool.action = origAction;
           delete tool._turnAccountingWrapped;
         });
-      } else if (tool && typeof tool.createInvocation === 'function' && !tool._turnAccountingWrapped) {
+      } else if (
+        tool &&
+        typeof tool.createInvocation === "function" &&
+        !tool._turnAccountingWrapped
+      ) {
         const origCreate = tool.createInvocation;
         tool.createInvocation = function (...createArgs) {
           const invocation = origCreate.apply(this, createArgs);
@@ -538,8 +620,13 @@ export class TurnTracker {
             createArgs[0]?.id ||
             invocation?.callId ||
             invocation?.id;
-          if (invocation && typeof invocation.execute === 'function') {
-            invocation.execute = createWrappedExecute(invocation.execute, createArgs[0], invocation, invocationCallId);
+          if (invocation && typeof invocation.execute === "function") {
+            invocation.execute = createWrappedExecute(
+              invocation.execute,
+              createArgs[0],
+              invocation,
+              invocationCallId,
+            );
           }
           return invocation;
         };
@@ -548,7 +635,11 @@ export class TurnTracker {
           tool.createInvocation = origCreate;
           delete tool._turnAccountingWrapped;
         });
-      } else if (tool && typeof tool.execute === 'function' && !tool._turnAccountingWrapped) {
+      } else if (
+        tool &&
+        typeof tool.execute === "function" &&
+        !tool._turnAccountingWrapped
+      ) {
         const origExec = tool.execute;
         tool.execute = createWrappedExecute(origExec, null, tool);
         tool._turnAccountingWrapped = true;
@@ -569,7 +660,7 @@ export class TurnTracker {
       }
     }
 
-    if (typeof registry.registerTool === 'function') {
+    if (typeof registry.registerTool === "function") {
       const origRegister = registry.registerTool;
       registry.registerTool = function (...args) {
         for (const arg of args) {
@@ -591,7 +682,9 @@ export class TurnTracker {
       try {
         cleanup();
       } catch (err) {
-        this.logger(`[DEBUG] Error during turn tracker cleanup: ${err.message}`);
+        this.logger(
+          `[DEBUG] Error during turn tracker cleanup: ${err.message}`,
+        );
       }
     }
     this._cleanupFns = [];
@@ -610,7 +703,7 @@ export class TurnTracker {
    * @returns {boolean} Whether the refund was granted
    */
   refundTurn() {
-    this.lastDeclaredIntent = '';
+    this.lastDeclaredIntent = "";
     if (this.turnsExecuted > 0 && this.turnCountedForModelStep) {
       if (this.intentRetries < this.maxIntentRetries) {
         this.intentRetries++;
@@ -620,7 +713,9 @@ export class TurnTracker {
         );
         return true;
       }
-      this.logger(`[Turn Budget] Intent retries exceeded maximum limit (${this.maxIntentRetries}). Turn not refunded.`);
+      this.logger(
+        `[Turn Budget] Intent retries exceeded maximum limit (${this.maxIntentRetries}). Turn not refunded.`,
+      );
     }
     return false;
   }
@@ -639,9 +734,11 @@ export class TurnTracker {
   onContent() {
     if (!this.turnCountedForModelStep) {
       this.turnCountedForModelStep = true;
-      this.lastDeclaredIntent = '';
+      this.lastDeclaredIntent = "";
       this.turnsExecuted++;
-      this.logger(`[Turn ${this.turnsExecuted}/${this.currentTurnBudget}] Agent streaming content response.`);
+      this.logger(
+        `[Turn ${this.turnsExecuted}/${this.currentTurnBudget}] Agent streaming content response.`,
+      );
     }
     return this._checkBudget();
   }
@@ -654,9 +751,11 @@ export class TurnTracker {
   onToolCall(toolName) {
     if (!this.turnCountedForModelStep) {
       this.turnCountedForModelStep = true;
-      this.lastDeclaredIntent = '';
+      this.lastDeclaredIntent = "";
       this.turnsExecuted++;
-      this.logger(`[Turn ${this.turnsExecuted}/${this.currentTurnBudget}] Tool call request: ${toolName}`);
+      this.logger(
+        `[Turn ${this.turnsExecuted}/${this.currentTurnBudget}] Tool call request: ${toolName}`,
+      );
     }
     return this._checkBudget();
   }
@@ -675,7 +774,7 @@ export class TurnTracker {
    */
   resetStepLatch() {
     this.turnCountedForModelStep = false;
-    this.lastDeclaredIntent = '';
+    this.lastDeclaredIntent = "";
   }
 
   /**

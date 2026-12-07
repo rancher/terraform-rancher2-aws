@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { getCurrentBranch, getOctokit, getRepoDetails } from './auth.js';
-import { parseRunArgs } from './find_failed_runs.js';
+import { getCurrentBranch, getOctokit, getRepoDetails } from "./auth.js";
+import { parseRunArgs } from "./find_failed_runs.js";
 
 /**
  * Lists workflow runs from GitHub Actions.
@@ -13,7 +13,14 @@ import { parseRunArgs } from './find_failed_runs.js';
  * @param {string} [params.status]
  * @returns {Promise<Array>} List of workflow runs
  */
-export async function listRuns({ octokit, owner, repo, branch, limit = 10, status }) {
+export async function listRuns({
+  octokit,
+  owner,
+  repo,
+  branch,
+  limit = 10,
+  status,
+}) {
   const req = {
     owner,
     repo,
@@ -55,16 +62,16 @@ Environment Variables:
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.includes('-h') || args.includes('--help')) {
+  if (args.includes("-h") || args.includes("--help")) {
     printHelp();
     process.exit(0);
   }
   const { branchTarget, limit, status } = parseRunArgs(args);
 
   let branch;
-  if (branchTarget === 'all') {
+  if (branchTarget === "all") {
     branch = undefined;
-  } else if (branchTarget === 'current') {
+  } else if (branchTarget === "current") {
     branch = await getCurrentBranch();
   } else {
     branch = branchTarget;
@@ -74,19 +81,33 @@ async function main() {
   const octokit = await getOctokit();
 
   try {
-    const runs = await listRuns({ octokit, owner, repo, branch, limit, status });
-    const statusNote = status ? `, Status: ${status}` : '';
-    console.log(`=== Recent Workflow Runs for ${owner}/${repo} (Branch: ${branch || 'all'}${statusNote}) ===\n`);
+    const runs = await listRuns({
+      octokit,
+      owner,
+      repo,
+      branch,
+      limit,
+      status,
+    });
+    const statusNote = status ? `, Status: ${status}` : "";
+    console.log(
+      `=== Recent Workflow Runs for ${owner}/${repo} (Branch: ${branch || "all"}${statusNote}) ===\n`,
+    );
     if (runs.length === 0) {
-      console.log('No workflow runs found.');
+      console.log("No workflow runs found.");
       return;
     }
 
     for (const r of runs) {
       const state = (r.conclusion || r.status).toUpperCase();
-      const symbol = state === 'SUCCESS' ? '✓' : state === 'FAILURE' ? 'X' : '•';
-      console.log(`${symbol} [${r.id}] ${r.name} - ${state} (${r.head_branch})`);
-      console.log(`   Event: ${r.event} | Triggered: ${r.created_at} | URL: ${r.html_url}`);
+      const symbol =
+        state === "SUCCESS" ? "✓" : state === "FAILURE" ? "X" : "•";
+      console.log(
+        `${symbol} [${r.id}] ${r.name} - ${state} (${r.head_branch})`,
+      );
+      console.log(
+        `   Event: ${r.event} | Triggered: ${r.created_at} | URL: ${r.html_url}`,
+      );
     }
   } catch (err) {
     console.error(`❌ Error listing workflow runs: ${err.message}`);
@@ -94,6 +115,9 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ''))) {
+if (
+  process.argv[1] &&
+  import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ""))
+) {
   main();
 }

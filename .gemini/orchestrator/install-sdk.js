@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-import { execFile } from 'node:child_process';
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import { execFile } from "node:child_process";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
@@ -23,16 +23,16 @@ async function runCommand(file, args, cwd, extraEnv = {}) {
   };
 
   const passthroughEnv = [
-    'SSL_CERT_FILE',
-    'SSL_CERT_DIR',
-    'NIX_SSL_CERT_FILE',
-    'GIT_SSL_CAINFO',
-    'HTTP_PROXY',
-    'HTTPS_PROXY',
-    'NO_PROXY',
-    'http_proxy',
-    'https_proxy',
-    'no_proxy',
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "NIX_SSL_CERT_FILE",
+    "GIT_SSL_CAINFO",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
   ];
   for (const key of passthroughEnv) {
     if (process.env[key] !== undefined) {
@@ -46,24 +46,29 @@ async function runCommand(file, args, cwd, extraEnv = {}) {
   };
 
   try {
-    const { stdout, stderr } = await execFileAsync(file, args, { cwd, env: mergedEnv });
+    const { stdout, stderr } = await execFileAsync(file, args, {
+      cwd,
+      env: mergedEnv,
+    });
     return { stdout, stderr, success: true };
   } catch (err) {
-    console.error(`❌ Command failed: "${file} ${args.join(' ')}" in ${cwd || process.cwd()}`);
+    console.error(
+      `❌ Command failed: "${file} ${args.join(" ")}" in ${cwd || process.cwd()}`,
+    );
     console.error(err.stderr || err.message);
     return { error: err, success: false };
   }
 }
 
 async function main() {
-  const repoUrl = 'https://github.com/google-gemini/gemini-cli.git';
-  const tag = '6a466a7e2fe2b1255752c1e74f69b31f0216084d';
-  const tmpDir = path.join(process.cwd(), '.tmp-gemini-sdk');
+  const repoUrl = "https://github.com/google-gemini/gemini-cli.git";
+  const tag = "6a466a7e2fe2b1255752c1e74f69b31f0216084d";
+  const tmpDir = path.join(process.cwd(), ".tmp-gemini-sdk");
 
   const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-  const geminiDir = path.resolve(scriptDir, '..');
-  const destNodeModulesList = [path.join(process.cwd(), 'node_modules')];
-  const geminiNodeModules = path.join(geminiDir, 'node_modules');
+  const geminiDir = path.resolve(scriptDir, "..");
+  const destNodeModulesList = [path.join(process.cwd(), "node_modules")];
+  const geminiNodeModules = path.join(geminiDir, "node_modules");
   if (geminiNodeModules !== destNodeModulesList[0]) {
     try {
       await fs.access(geminiDir);
@@ -74,13 +79,15 @@ async function main() {
   }
 
   // Prepend local bin directories to ensure tools like tsc are directly in PATH
-  const localBin = path.join(tmpDir, 'node_modules', '.bin');
+  const localBin = path.join(tmpDir, "node_modules", ".bin");
   const pathWithLocalBin = `${localBin}:${process.env.PATH}`;
   const runEnv = {
     PATH: pathWithLocalBin,
   };
 
-  console.log(`🤖 [Programmatic SDK Installer] Starting setup for @google/gemini-cli-sdk...`);
+  console.log(
+    `🤖 [Programmatic SDK Installer] Starting setup for @google/gemini-cli-sdk...`,
+  );
 
   // 1. Clean up stale directories
   await cleanDir(tmpDir);
@@ -88,27 +95,47 @@ async function main() {
   try {
     // 2. Clone the repository single branch/tag
     console.log(`Cloning gemini-cli repository at commit ${tag}...`);
-    const cloneRes = await runCommand('git', ['clone', repoUrl, tmpDir, '--quiet'], null, runEnv);
+    const cloneRes = await runCommand(
+      "git",
+      ["clone", repoUrl, tmpDir, "--quiet"],
+      null,
+      runEnv,
+    );
     if (!cloneRes.success) {
-      throw new Error('Failed to clone repository');
+      throw new Error("Failed to clone repository");
     }
 
-    const resetRes = await runCommand('git', ['reset', '--hard', tag, '--quiet'], tmpDir, runEnv);
+    const resetRes = await runCommand(
+      "git",
+      ["reset", "--hard", tag, "--quiet"],
+      tmpDir,
+      runEnv,
+    );
     if (!resetRes.success) {
-      throw new Error('Failed to reset repository to correct commit');
+      throw new Error("Failed to reset repository to correct commit");
     }
 
     // 3. Install repository dependencies and build SDK workspace
     console.log(`Installing repository workspace dependencies...`);
-    const installRes = await runCommand('npm', ['install', '--silent'], tmpDir, runEnv);
+    const installRes = await runCommand(
+      "npm",
+      ["install", "--silent"],
+      tmpDir,
+      runEnv,
+    );
     if (!installRes.success) {
-      throw new Error('Failed to install repo workspace dependencies');
+      throw new Error("Failed to install repo workspace dependencies");
     }
 
     console.log(`Compiling workspaces and building @google/gemini-cli-sdk...`);
-    const buildRes = await runCommand('npm', ['run', 'build', '--workspace=@google/gemini-cli-sdk'], tmpDir, runEnv);
+    const buildRes = await runCommand(
+      "npm",
+      ["run", "build", "--workspace=@google/gemini-cli-sdk"],
+      tmpDir,
+      runEnv,
+    );
     if (!buildRes.success) {
-      throw new Error('Failed to build gemini-cli-sdk');
+      throw new Error("Failed to build gemini-cli-sdk");
     }
 
     // Helper to copy non-typescript files from src to dist/src
@@ -117,12 +144,14 @@ async function main() {
         await fs.cp(src, dest, {
           recursive: true,
           filter: (fileSrc) => {
-            const isTs = fileSrc.endsWith('.ts') || fileSrc.endsWith('.tsx');
+            const isTs = fileSrc.endsWith(".ts") || fileSrc.endsWith(".tsx");
             return !isTs;
           },
         });
       } catch (err) {
-        console.warn(`⚠️ Note: could not copy assets from ${src} to ${dest}: ${err.message}`);
+        console.warn(
+          `⚠️ Note: could not copy assets from ${src} to ${dest}: ${err.message}`,
+        );
       }
     }
 
@@ -130,8 +159,8 @@ async function main() {
     console.log(`Installing built assets to local node_modules...`);
 
     for (const nodeModulesDir of destNodeModulesList) {
-      const destSdk = path.join(nodeModulesDir, '@google', 'gemini-cli-sdk');
-      const destCore = path.join(nodeModulesDir, '@google', 'gemini-cli-core');
+      const destSdk = path.join(nodeModulesDir, "@google", "gemini-cli-sdk");
+      const destCore = path.join(nodeModulesDir, "@google", "gemini-cli-core");
 
       await cleanDir(destSdk);
       await cleanDir(destCore);
@@ -139,14 +168,34 @@ async function main() {
       await fs.mkdir(destCore, { recursive: true });
 
       // Copy SDK
-      await fs.cp(path.join(tmpDir, 'packages', 'sdk', 'package.json'), path.join(destSdk, 'package.json'));
-      await fs.cp(path.join(tmpDir, 'packages', 'sdk', 'dist'), path.join(destSdk, 'dist'), { recursive: true });
-      await copyNonTsFiles(path.join(tmpDir, 'packages', 'sdk', 'src'), path.join(destSdk, 'dist', 'src'));
+      await fs.cp(
+        path.join(tmpDir, "packages", "sdk", "package.json"),
+        path.join(destSdk, "package.json"),
+      );
+      await fs.cp(
+        path.join(tmpDir, "packages", "sdk", "dist"),
+        path.join(destSdk, "dist"),
+        { recursive: true },
+      );
+      await copyNonTsFiles(
+        path.join(tmpDir, "packages", "sdk", "src"),
+        path.join(destSdk, "dist", "src"),
+      );
 
       // Copy Core
-      await fs.cp(path.join(tmpDir, 'packages', 'core', 'package.json'), path.join(destCore, 'package.json'));
-      await fs.cp(path.join(tmpDir, 'packages', 'core', 'dist'), path.join(destCore, 'dist'), { recursive: true });
-      await copyNonTsFiles(path.join(tmpDir, 'packages', 'core', 'src'), path.join(destCore, 'dist', 'src'));
+      await fs.cp(
+        path.join(tmpDir, "packages", "core", "package.json"),
+        path.join(destCore, "package.json"),
+      );
+      await fs.cp(
+        path.join(tmpDir, "packages", "core", "dist"),
+        path.join(destCore, "dist"),
+        { recursive: true },
+      );
+      await copyNonTsFiles(
+        path.join(tmpDir, "packages", "core", "src"),
+        path.join(destCore, "dist", "src"),
+      );
     }
 
     console.log(`✅ Programs successfully installed!`);

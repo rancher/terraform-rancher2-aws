@@ -1,13 +1,14 @@
-import { execFile } from 'node:child_process';
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { promisify } from 'node:util';
-import { getRepoRoot } from './utils.js';
+import { execFile } from "node:child_process";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { promisify } from "node:util";
+import { getRepoRoot } from "./utils.js";
 
 export const sys = {
   execFileAsync: promisify(execFile),
   readFile: (filePath, encoding) => fs.readFile(filePath, encoding),
-  writeFile: (filePath, content, encoding) => fs.writeFile(filePath, content, encoding),
+  writeFile: (filePath, content, encoding) =>
+    fs.writeFile(filePath, content, encoding),
 };
 
 const WINDOWS_PATTERNS = [
@@ -29,7 +30,7 @@ const WINDOWS_PATTERNS = [
  * @returns {boolean}
  */
 export function isWindowsCompatibilityComment(body) {
-  if (typeof body !== 'string' || body.trim().length === 0) {
+  if (typeof body !== "string" || body.trim().length === 0) {
     return false;
   }
   return WINDOWS_PATTERNS.some((pattern) => pattern.test(body));
@@ -48,21 +49,25 @@ export function normalizeReviewThreads(rawThreads = []) {
 
   return rawThreads
     .map((thread) => {
-      const comments = Array.isArray(thread?.comments?.nodes) ? thread.comments.nodes : [];
+      const comments = Array.isArray(thread?.comments?.nodes)
+        ? thread.comments.nodes
+        : [];
       const firstComment = comments[0] || {};
-      const threadId = thread?.id || (firstComment.databaseId ? String(firstComment.databaseId) : null);
+      const threadId =
+        thread?.id ||
+        (firstComment.databaseId ? String(firstComment.databaseId) : null);
 
       return {
         threadId,
         isResolved: Boolean(thread?.isResolved),
-        path: firstComment.path || 'unknown',
+        path: firstComment.path || "unknown",
         line: firstComment.line ?? firstComment.originalLine ?? null,
-        author: firstComment.author?.login || 'unknown',
-        body: firstComment.body || '',
+        author: firstComment.author?.login || "unknown",
+        body: firstComment.body || "",
         comments: comments.map((c) => ({
           id: c.databaseId,
-          author: c.author?.login || 'ghost',
-          body: c.body || '',
+          author: c.author?.login || "ghost",
+          body: c.body || "",
           path: c.path,
           line: c.line ?? c.originalLine ?? null,
         })),
@@ -78,13 +83,19 @@ export function normalizeReviewThreads(rawThreads = []) {
  * @param {string|null} [repoRoot=null]
  * @returns {Promise<{prNumber: number, threads: Array<object>, rawJson: object}>}
  */
-export async function fetchUnresolvedPRReviewThreads(prTarget = 'current', repoRoot = null) {
-  const target = prTarget || 'current';
+export async function fetchUnresolvedPRReviewThreads(
+  prTarget = "current",
+  repoRoot = null,
+) {
+  const target = prTarget || "current";
   const root = repoRoot || (await getRepoRoot());
-  const scriptPath = path.join(root, '.gemini/skills/github-pr/scripts/read_comments.js');
+  const scriptPath = path.join(
+    root,
+    ".gemini/skills/github-pr/scripts/read_comments.js",
+  );
 
-  const args = [scriptPath, String(target), '--unresolved', '--json'];
-  let stdoutData = '';
+  const args = [scriptPath, String(target), "--unresolved", "--json"];
+  let stdoutData = "";
   try {
     const { stdout } = await sys.execFileAsync(process.execPath, args, {
       cwd: root,
@@ -95,7 +106,9 @@ export async function fetchUnresolvedPRReviewThreads(prTarget = 'current', repoR
 
     const parsed = JSON.parse(stdout);
     const targetNum = parseInt(prTarget, 10);
-    const prNumber = parsed?.prNumber || (!Number.isNaN(targetNum) && target !== 'current' ? targetNum : null);
+    const prNumber =
+      parsed?.prNumber ||
+      (!Number.isNaN(targetNum) && target !== "current" ? targetNum : null);
     const threads = normalizeReviewThreads(parsed?.reviewThreads);
 
     return {
@@ -105,10 +118,16 @@ export async function fetchUnresolvedPRReviewThreads(prTarget = 'current', repoR
     };
   } catch (err) {
     if (err instanceof SyntaxError) {
-      throw new Error(`Failed to parse PR review comments JSON. stdout: ${stdoutData.slice(0, 1000)}`, { cause: err });
+      throw new Error(
+        `Failed to parse PR review comments JSON. stdout: ${stdoutData.slice(0, 1000)}`,
+        { cause: err },
+      );
     }
     const stderrMsg = err.stderr || err.message;
-    throw new Error(`Failed to fetch unresolved PR review comments: ${stderrMsg}`, { cause: err });
+    throw new Error(
+      `Failed to fetch unresolved PR review comments: ${stderrMsg}`,
+      { cause: err },
+    );
   }
 }
 
@@ -130,19 +149,21 @@ export function filterActionableReviewComments(threads = [], options = {}) {
     if (thread.isResolved) {
       ignored.push({
         ...thread,
-        ignoreReason: 'Thread is already resolved on GitHub.',
+        ignoreReason: "Thread is already resolved on GitHub.",
       });
       continue;
     }
 
     const hasWindowsComment =
       isWindowsCompatibilityComment(thread.body) ||
-      (Array.isArray(thread.comments) && thread.comments.some((c) => isWindowsCompatibilityComment(c.body)));
+      (Array.isArray(thread.comments) &&
+        thread.comments.some((c) => isWindowsCompatibilityComment(c.body)));
 
     if (ignoreWindows && hasWindowsComment) {
       ignored.push({
         ...thread,
-        ignoreReason: 'Windows compatibility is strictly out of scope (POSIX target only).',
+        ignoreReason:
+          "Windows compatibility is strictly out of scope (POSIX target only).",
       });
       continue;
     }
@@ -162,23 +183,32 @@ export function filterActionableReviewComments(threads = [], options = {}) {
  * @param {number} [params.round=1]
  * @returns {string} Formatted markdown section
  */
-export function formatRemediationPlanSection({ prNumber, reviewThreads = [], round = 1 }) {
-  const lines = [`## 🔄 PR #${prNumber || 'UNKNOWN'} REVIEW REMEDIATION (Round ${round})`];
+export function formatRemediationPlanSection({
+  prNumber,
+  reviewThreads = [],
+  round = 1,
+}) {
+  const lines = [
+    `## 🔄 PR #${prNumber || "UNKNOWN"} REVIEW REMEDIATION (Round ${round})`,
+  ];
   const safeReviewThreads = Array.isArray(reviewThreads) ? reviewThreads : [];
 
   if (safeReviewThreads.length === 0) {
-    lines.push('- No unresolved actionable review comments identified.');
-    return lines.join('\n');
+    lines.push("- No unresolved actionable review comments identified.");
+    return lines.join("\n");
   }
 
   safeReviewThreads.forEach((thread, idx) => {
-    const location = thread.line !== null && thread.line !== undefined ? `${thread.path}:${thread.line}` : thread.path;
-    const author = thread.author ? `@${thread.author}` : 'reviewer';
-    const bodyStr = thread.body || '';
+    const location =
+      thread.line !== null && thread.line !== undefined
+        ? `${thread.path}:${thread.line}`
+        : thread.path;
+    const author = thread.author ? `@${thread.author}` : "reviewer";
+    const bodyStr = thread.body || "";
     const singleLineSummary = bodyStr
       .trim()
-      .split('\n')[0]
-      .replace(/^[\s#*>-]+/, '')
+      .split("\n")[0]
+      .replace(/^[\s#*>-]+/, "")
       .trim()
       .slice(0, 100);
 
@@ -187,7 +217,7 @@ export function formatRemediationPlanSection({ prNumber, reviewThreads = [], rou
     );
   });
 
-  return lines.join('\n');
+  return lines.join("\n");
 }
 
 /**
@@ -199,29 +229,34 @@ export function formatRemediationPlanSection({ prNumber, reviewThreads = [], rou
  */
 export async function appendRemediationToPlan(planPath, remediationSection) {
   if (!planPath) {
-    throw new Error('Plan path must be specified.');
+    throw new Error("Plan path must be specified.");
   }
   if (!remediationSection || !remediationSection.trim()) {
-    return { appended: false, reason: 'Empty remediation section.' };
+    return { appended: false, reason: "Empty remediation section." };
   }
 
   let existingContent;
   try {
-    existingContent = await sys.readFile(planPath, 'utf8');
+    existingContent = await sys.readFile(planPath, "utf8");
   } catch (err) {
-    throw new Error(`Could not read plan at ${planPath}: ${err.message}`, { cause: err });
+    throw new Error(`Could not read plan at ${planPath}: ${err.message}`, {
+      cause: err,
+    });
   }
 
   const trimmedSection = remediationSection.trim();
   const headerMatch = trimmedSection.match(/^(##\s+[^\n]+)/);
   if (headerMatch && existingContent.includes(headerMatch[1])) {
-    return { appended: false, reason: 'Remediation section header already exists in plan.' };
+    return {
+      appended: false,
+      reason: "Remediation section header already exists in plan.",
+    };
   }
 
   const updatedContent = existingContent.trim()
-    ? existingContent.trimEnd() + '\n\n' + trimmedSection + '\n'
-    : trimmedSection + '\n';
-  await sys.writeFile(planPath, updatedContent, 'utf8');
+    ? existingContent.trimEnd() + "\n\n" + trimmedSection + "\n"
+    : trimmedSection + "\n";
+  await sys.writeFile(planPath, updatedContent, "utf8");
   return { appended: true };
 }
 
@@ -235,18 +270,33 @@ export async function appendRemediationToPlan(planPath, remediationSection) {
  * @param {string|null} [params.repoRoot=null]
  * @returns {Promise<{success: boolean, stdout: string, stderr: string}>}
  */
-export async function replyToPRReviewThread({ prTarget = 'current', threadId, replyMessage, repoRoot = null }) {
+export async function replyToPRReviewThread({
+  prTarget = "current",
+  threadId,
+  replyMessage,
+  repoRoot = null,
+}) {
   if (!threadId) {
-    throw new Error('Thread ID is required to reply to a review thread.');
+    throw new Error("Thread ID is required to reply to a review thread.");
   }
   if (!replyMessage || !replyMessage.trim()) {
-    throw new Error('Reply message cannot be empty.');
+    throw new Error("Reply message cannot be empty.");
   }
 
-  const target = prTarget || 'current';
+  const target = prTarget || "current";
   const root = repoRoot || (await getRepoRoot());
-  const scriptPath = path.join(root, '.gemini/skills/github-pr/scripts/reply-comment.js');
-  const args = [scriptPath, String(threadId), '--pr', String(target), '-m', replyMessage.trim()];
+  const scriptPath = path.join(
+    root,
+    ".gemini/skills/github-pr/scripts/reply-comment.js",
+  );
+  const args = [
+    scriptPath,
+    String(threadId),
+    "--pr",
+    String(target),
+    "-m",
+    replyMessage.trim(),
+  ];
 
   try {
     const { stdout, stderr } = await sys.execFileAsync(process.execPath, args, {
@@ -257,7 +307,9 @@ export async function replyToPRReviewThread({ prTarget = 'current', threadId, re
     return { success: true, stdout, stderr };
   } catch (err) {
     const msg = err.stderr?.trim() || err.stdout?.trim() || err.message;
-    throw new Error(`Failed to reply to PR review thread ${threadId}: ${msg}`, { cause: err });
+    throw new Error(`Failed to reply to PR review thread ${threadId}: ${msg}`, {
+      cause: err,
+    });
   }
 }
 
@@ -270,15 +322,22 @@ export async function replyToPRReviewThread({ prTarget = 'current', threadId, re
  * @param {string|null} [params.repoRoot=null]
  * @returns {Promise<{success: boolean, stdout: string, stderr: string}>}
  */
-export async function resolvePRReviewThread({ prTarget = 'current', threadId, repoRoot = null }) {
+export async function resolvePRReviewThread({
+  prTarget = "current",
+  threadId,
+  repoRoot = null,
+}) {
   if (!threadId) {
-    throw new Error('Thread ID is required to resolve a review thread.');
+    throw new Error("Thread ID is required to resolve a review thread.");
   }
 
-  const target = prTarget || 'current';
+  const target = prTarget || "current";
   const root = repoRoot || (await getRepoRoot());
-  const scriptPath = path.join(root, '.gemini/skills/github-pr/scripts/resolve_comment.js');
-  const args = [scriptPath, String(threadId), '--pr', String(target)];
+  const scriptPath = path.join(
+    root,
+    ".gemini/skills/github-pr/scripts/resolve_comment.js",
+  );
+  const args = [scriptPath, String(threadId), "--pr", String(target)];
 
   try {
     const { stdout, stderr } = await sys.execFileAsync(process.execPath, args, {
@@ -289,7 +348,9 @@ export async function resolvePRReviewThread({ prTarget = 'current', threadId, re
     return { success: true, stdout, stderr };
   } catch (err) {
     const msg = err.stderr?.trim() || err.stdout?.trim() || err.message;
-    throw new Error(`Failed to resolve PR review thread ${threadId}: ${msg}`, { cause: err });
+    throw new Error(`Failed to resolve PR review thread ${threadId}: ${msg}`, {
+      cause: err,
+    });
   }
 }
 
@@ -302,16 +363,23 @@ export async function resolvePRReviewThread({ prTarget = 'current', threadId, re
  * @param {string} params.activePlan - Full active plan content
  * @returns {string} Formatted implementation prompt
  */
-export function buildPRReviewImplementationPrompt({ prNumber, threads = [], activePlan = '' }) {
+export function buildPRReviewImplementationPrompt({
+  prNumber,
+  threads = [],
+  activePlan = "",
+}) {
   const safeThreads = Array.isArray(threads) ? threads : [];
   const formattedComments = safeThreads
     .map((t, idx) => {
-      const loc = t.line !== null && t.line !== undefined ? `${t.path}:${t.line}` : t.path;
+      const loc =
+        t.line !== null && t.line !== undefined
+          ? `${t.path}:${t.line}`
+          : t.path;
       return `### Comment ${idx + 1} (Thread ID: \`${t.threadId}\`)\n- File: \`${loc}\`\n- Reviewer: @${t.author}\n\n${t.body}\n`;
     })
-    .join('\n');
+    .join("\n");
 
-  const prTargetStr = prNumber || 'current';
+  const prTargetStr = prNumber || "current";
 
   return `Objective: "Address PR review comments on PR #${prTargetStr}".
 
@@ -322,9 +390,10 @@ ${formattedComments}
 </pr_review_threads>
 
 Instructions & Protocols:
-1. **Assess & Implement Surgically**:
-   - Assess each review comment against the active plan in <active_plan>.
-   - Work strictly in short iterative development loops (e.g. 2 items at a time).
+1. **Critical Review & Root-Cause Resolution**:
+   - Never trust automated review bots (including GitHub Copilot) to provide sound engineering advice. Review all PR concerns critically.
+   - Do NOT accept suggestions by default; find the underlying cause and determine the best solution to that problem.
+   - Work strictly in short iterative development loops of 2 items at a time.
    - Apply clean, idiomatic code modifications directly addressing the root-cause of the findings.
    - Ignore any Windows-specific compatibility suggestions (POSIX is strictly out of scope).
 2. **Deterministic Validation**:

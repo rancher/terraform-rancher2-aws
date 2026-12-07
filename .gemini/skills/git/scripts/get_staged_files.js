@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { simpleGit } from 'simple-git';
+import { simpleGit } from "simple-git";
 
 /**
  * Parses raw git ls-files --stage output into structured objects.
@@ -13,13 +13,13 @@ export function parseStageOutput(rawOutput) {
   }
 
   const entries = [];
-  const lines = rawOutput.split('\n');
+  const lines = rawOutput.split("\n");
 
   for (const line of lines) {
     if (!line.trim()) {
       continue;
     }
-    const tabIdx = line.indexOf('\t');
+    const tabIdx = line.indexOf("\t");
     if (tabIdx === -1) {
       continue;
     }
@@ -51,22 +51,36 @@ export function parseStageOutput(rawOutput) {
  * @returns {Promise<{entries: Array<{mode: string, hash: string, stage: number, path: string, status?: string}>, paths: Array<string>, hasConflicts: boolean}>}
  */
 export async function getStagedFiles({ git = simpleGit() } = {}) {
-  const rawStage = await git.raw(['-c', 'core.quotepath=false', 'ls-files', '--stage']);
+  const rawStage = await git.raw([
+    "-c",
+    "core.quotepath=false",
+    "ls-files",
+    "--stage",
+  ]);
   const entries = parseStageOutput(rawStage);
 
   // Retrieve cached diff status (A, M, D, R, etc.)
   const statusMap = new Map();
   try {
-    const rawDiff = await git.raw(['-c', 'core.quotepath=false', 'diff', '--no-ext-diff', '--name-status', '--cached']);
+    const rawDiff = await git.raw([
+      "-c",
+      "core.quotepath=false",
+      "diff",
+      "--no-ext-diff",
+      "--name-status",
+      "--cached",
+    ]);
     if (rawDiff.trim()) {
-      for (const line of rawDiff.split('\n')) {
+      for (const line of rawDiff.split("\n")) {
         if (!line.trim()) {
           continue;
         }
-        const parts = line.split('\t');
+        const parts = line.split("\t");
         if (parts.length >= 2) {
           const statusCode = parts[0].trim();
-          const targetFile = parts[parts.length - 1].trim().replace(/^"(.*)"$/, '$1');
+          const targetFile = parts[parts.length - 1]
+            .trim()
+            .replace(/^"(.*)"$/, "$1");
           statusMap.set(targetFile, statusCode);
         }
       }
@@ -95,8 +109,8 @@ export async function getStagedFiles({ git = simpleGit() } = {}) {
   for (const [filePath, status] of statusMap.entries()) {
     if (!existingPaths.has(filePath)) {
       stagedEntries.push({
-        mode: '000000',
-        hash: '0000000',
+        mode: "000000",
+        hash: "0000000",
         stage: 0,
         path: filePath,
         status,
@@ -117,7 +131,7 @@ export async function getStagedFiles({ git = simpleGit() } = {}) {
  * @returns {{nameOnly: boolean}}
  */
 export function parseStageArgs(args = []) {
-  const nameOnly = args.includes('--name-only') || args.includes('-n');
+  const nameOnly = args.includes("--name-only") || args.includes("-n");
   return { nameOnly };
 }
 
@@ -136,7 +150,7 @@ Options:
 }
 
 async function main() {
-  if (process.argv.includes('-h') || process.argv.includes('--help')) {
+  if (process.argv.includes("-h") || process.argv.includes("--help")) {
     printHelp();
     process.exit(0);
   }
@@ -153,18 +167,21 @@ async function main() {
     console.log(`=== Staged Files in Index (${paths.length} file(s)) ===`);
 
     if (entries.length === 0) {
-      console.log('(No staged changes)');
+      console.log("(No staged changes)");
       return;
     }
 
     for (const e of entries) {
-      const statusBadge = e.status ? `[${e.status}] ` : '';
-      const conflictBadge = e.stage > 0 ? ` ⚠️ CONFLICT (stage ${e.stage})` : '';
-      console.log(`${statusBadge}${e.path} (mode: ${e.mode}, hash: ${e.hash.slice(0, 7)})${conflictBadge}`);
+      const statusBadge = e.status ? `[${e.status}] ` : "";
+      const conflictBadge =
+        e.stage > 0 ? ` ⚠️ CONFLICT (stage ${e.stage})` : "";
+      console.log(
+        `${statusBadge}${e.path} (mode: ${e.mode}, hash: ${e.hash.slice(0, 7)})${conflictBadge}`,
+      );
     }
 
     if (hasConflicts) {
-      console.warn('\n⚠️ Warning: Merge conflicts detected in index stages!');
+      console.warn("\n⚠️ Warning: Merge conflicts detected in index stages!");
     }
   } catch (err) {
     console.error(`❌ Error retrieving staged files: ${err.message}`);
@@ -172,6 +189,9 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ''))) {
+if (
+  process.argv[1] &&
+  import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ""))
+) {
   main();
 }

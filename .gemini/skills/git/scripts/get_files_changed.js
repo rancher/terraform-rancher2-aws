@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { simpleGit } from 'simple-git';
-import { PREFERRED_DEFAULT_BRANCHES } from './create-branch.js';
+import { simpleGit } from "simple-git";
+import { PREFERRED_DEFAULT_BRANCHES } from "./create-branch.js";
 
 /**
  * Lists modified files and branch diff status vs main/master.
@@ -9,8 +9,16 @@ import { PREFERRED_DEFAULT_BRANCHES } from './create-branch.js';
  * @param {string} [params.baseBranch]
  * @returns {Promise<{statusText: string, branchDiffText: string, baseBranch: string}>}
  */
-export async function getFilesChanged({ git = simpleGit({ config: ['core.quotepath=false'] }), baseBranch } = {}) {
-  const status = await git.raw(['-c', 'core.quotepath=false', 'status', '--short']);
+export async function getFilesChanged({
+  git = simpleGit({ config: ["core.quotepath=false"] }),
+  baseBranch,
+} = {}) {
+  const status = await git.raw([
+    "-c",
+    "core.quotepath=false",
+    "status",
+    "--short",
+  ]);
 
   let base = baseBranch;
   if (!base) {
@@ -42,16 +50,16 @@ export async function getFilesChanged({ git = simpleGit({ config: ['core.quotepa
       }
     }
     if (!base) {
-      base = 'main';
+      base = "main";
     }
   }
 
   let mergeBase;
   try {
-    mergeBase = (await git.raw(['merge-base', base, 'HEAD'])).trim();
+    mergeBase = (await git.raw(["merge-base", base, "HEAD"])).trim();
   } catch {
     try {
-      await git.raw(['rev-parse', '--verify', base]);
+      await git.raw(["rev-parse", "--verify", base]);
       mergeBase = base;
     } catch {
       throw new Error(`Base reference '${base}' is invalid or unresolvable.`);
@@ -61,9 +69,16 @@ export async function getFilesChanged({ git = simpleGit({ config: ['core.quotepa
     mergeBase = base;
   }
 
-  let branchDiff = '';
+  let branchDiff = "";
   if (mergeBase) {
-    branchDiff = await git.raw(['-c', 'core.quotepath=false', 'diff', '--no-ext-diff', '--name-status', mergeBase]);
+    branchDiff = await git.raw([
+      "-c",
+      "core.quotepath=false",
+      "diff",
+      "--no-ext-diff",
+      "--name-status",
+      mergeBase,
+    ]);
   }
 
   return { statusText: status, branchDiffText: branchDiff, baseBranch: base };
@@ -85,25 +100,25 @@ export function parseFilesChangedArgs(args = []) {
     if (separatorReached) {
       continue;
     }
-    if (a === '--') {
+    if (a === "--") {
       separatorReached = true;
       continue;
     }
-    if (a === '-b' || a === '--base') {
+    if (a === "-b" || a === "--base") {
       if (i + 1 < args.length) {
         baseBranch = args[++i];
       } else {
         throw new Error(`Flag '${a}' requires a value.`);
       }
-    } else if (a.startsWith('-b=') || a.startsWith('--base=')) {
-      baseBranch = a.slice(a.indexOf('=') + 1);
-    } else if (!baseBranch && a && !a.startsWith('-')) {
+    } else if (a.startsWith("-b=") || a.startsWith("--base=")) {
+      baseBranch = a.slice(a.indexOf("=") + 1);
+    } else if (!baseBranch && a && !a.startsWith("-")) {
       if (
         PREFERRED_DEFAULT_BRANCHES.includes(a) ||
-        a.startsWith('origin/') ||
-        a.startsWith('upstream/') ||
-        a.startsWith('remotes/') ||
-        a.startsWith('refs/')
+        a.startsWith("origin/") ||
+        a.startsWith("upstream/") ||
+        a.startsWith("remotes/") ||
+        a.startsWith("refs/")
       ) {
         baseBranch = a;
       }
@@ -128,23 +143,36 @@ Options:
 
 async function main() {
   const rawArgs = process.argv.slice(2);
-  if (rawArgs.includes('-h') || rawArgs.includes('--help')) {
+  if (rawArgs.includes("-h") || rawArgs.includes("--help")) {
     printHelp();
     process.exit(0);
   }
   try {
     const { baseBranch } = parseFilesChangedArgs(process.argv.slice(2));
-    const { statusText, branchDiffText, baseBranch: detectedBase } = await getFilesChanged({ baseBranch });
-    console.log('=== Current Working Tree Status ===');
-    console.log(statusText.trim() ? statusText : '(Working tree clean)');
-    console.log(`\n=== Files Changed in Current Branch vs ${detectedBase || 'base'} ===`);
-    console.log(branchDiffText.trim() ? branchDiffText : '(No changes relative to base branch)');
+    const {
+      statusText,
+      branchDiffText,
+      baseBranch: detectedBase,
+    } = await getFilesChanged({ baseBranch });
+    console.log("=== Current Working Tree Status ===");
+    console.log(statusText.trim() ? statusText : "(Working tree clean)");
+    console.log(
+      `\n=== Files Changed in Current Branch vs ${detectedBase || "base"} ===`,
+    );
+    console.log(
+      branchDiffText.trim()
+        ? branchDiffText
+        : "(No changes relative to base branch)",
+    );
   } catch (err) {
     console.error(`❌ Error: ${err?.message || err}`);
     process.exit(1);
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ''))) {
+if (
+  process.argv[1] &&
+  import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ""))
+) {
   main();
 }

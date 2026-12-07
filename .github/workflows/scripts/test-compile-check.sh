@@ -16,5 +16,5 @@ while IFS= read -r dir; do
       exit 1
     fi
   fi
-done <<< "$(find . -path './data' -prune -o -type f -name '*.go' -exec dirname {} \; | sort -u)"
+done <<<"$(find . -path './data' -prune -o -type f -name '*.go' -exec dirname {} \; | sort -u)"
 echo "✓ Compile checks passed"

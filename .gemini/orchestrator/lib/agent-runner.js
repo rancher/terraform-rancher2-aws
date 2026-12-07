@@ -1,10 +1,10 @@
-import { promptIdContext, TerminalQuotaError } from '@google/gemini-cli-core';
-import { GeminiCliAgent, tool, z } from '@google/gemini-cli-sdk';
-import { Buffer } from 'node:buffer';
-import fs from 'node:fs';
-import fsPromises from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
+import { promptIdContext, TerminalQuotaError } from "@google/gemini-cli-core";
+import { GeminiCliAgent, tool, z } from "@google/gemini-cli-sdk";
+import { Buffer } from "node:buffer";
+import fs from "node:fs";
+import fsPromises from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import {
   bumpTurnCapacity,
   extractIntent,
@@ -13,43 +13,46 @@ import {
   requestHandoffSummary,
   syncSessionTools,
   TurnTracker,
-} from './turn-accounting.js';
+} from "./turn-accounting.js";
 import {
   getRepoRoot,
   loadWorkspaceSkillsContext,
   renderProseCard,
   renderToolCard,
   renderTopicBanner,
-} from './utils.js';
+} from "./utils.js";
 
 const MAX_SILENT_RETRY_DELAY_MS = 300000; // 5 minutes
 
 // Intercept retryDelayMs of TerminalQuotaError to prevent massive retry hangs (> 5 minutes)
 try {
   if (TerminalQuotaError && TerminalQuotaError.prototype) {
-    Object.defineProperty(TerminalQuotaError.prototype, 'name', {
+    Object.defineProperty(TerminalQuotaError.prototype, "name", {
       get() {
         return this._name;
       },
       set(val) {
         this._name = val;
-        Object.defineProperty(this, 'retryDelayMs', {
+        Object.defineProperty(this, "retryDelayMs", {
           get() {
             return this._retryDelayMs;
           },
           set(delayVal) {
             this._retryDelayMs = delayVal;
-            if (delayVal !== undefined && delayVal > MAX_SILENT_RETRY_DELAY_MS) {
-              if (typeof this.message === 'string') {
+            if (
+              delayVal !== undefined &&
+              delayVal > MAX_SILENT_RETRY_DELAY_MS
+            ) {
+              if (typeof this.message === "string") {
                 this.message = this.message.replace(
                   /exhausted your capacity|capacity exceeded|MODEL_CAPACITY_EXHAUSTED/gi,
-                  'exhausted capacity (immediate fallback)',
+                  "exhausted capacity (immediate fallback)",
                 );
               }
-              if (typeof this._reason === 'string') {
+              if (typeof this._reason === "string") {
                 this._reason = this._reason.replace(
                   /MODEL_CAPACITY_EXHAUSTED|MODEL_CAPACITY_EXCEEDED/g,
-                  'MODEL_CAPACITY_EXHAUSTED_IMMEDIATE_FALLBACK',
+                  "MODEL_CAPACITY_EXHAUSTED_IMMEDIATE_FALLBACK",
                 );
               }
             }
@@ -58,15 +61,18 @@ try {
           enumerable: true,
         });
 
-        Object.defineProperty(this, 'reason', {
+        Object.defineProperty(this, "reason", {
           get() {
             return this._reason;
           },
           set(reasonVal) {
-            if (reasonVal !== undefined && this.retryDelayMs > MAX_SILENT_RETRY_DELAY_MS) {
+            if (
+              reasonVal !== undefined &&
+              this.retryDelayMs > MAX_SILENT_RETRY_DELAY_MS
+            ) {
               this._reason = reasonVal.replace(
                 /MODEL_CAPACITY_EXHAUSTED|MODEL_CAPACITY_EXCEEDED/g,
-                'MODEL_CAPACITY_EXHAUSTED_IMMEDIATE_FALLBACK',
+                "MODEL_CAPACITY_EXHAUSTED_IMMEDIATE_FALLBACK",
               );
             } else {
               this._reason = reasonVal;
@@ -81,7 +87,9 @@ try {
     });
   }
 } catch (err) {
-  console.debug(`[DEBUG] Failed to patch TerminalQuotaError prototype: ${err.message}`);
+  console.debug(
+    `[DEBUG] Failed to patch TerminalQuotaError prototype: ${err.message}`,
+  );
 }
 
 let initPromise = null;
@@ -92,9 +100,9 @@ let originalStdoutWrite = null;
 let originalStderrWrite = null;
 let activeAbortHandler = null;
 
-let MODEL_PRO = 'gemini-3.1-pro-preview';
-let MODEL_FLASH = 'gemini-3.8-flash';
-let MODEL_FLASH_LITE = 'gemini-3.1-flash-lite';
+let MODEL_PRO = "gemini-3.1-pro-preview";
+let MODEL_FLASH = "gemini-3.8-flash";
+let MODEL_FLASH_LITE = "gemini-3.1-flash-lite";
 let MODEL_HIERARCHY = [MODEL_PRO, MODEL_FLASH, MODEL_FLASH_LITE];
 
 /**
@@ -103,12 +111,22 @@ let MODEL_HIERARCHY = [MODEL_PRO, MODEL_FLASH, MODEL_FLASH_LITE];
  * @returns {boolean}
  */
 export function isAbortError(err) {
-  return err?.name === 'AbortError' || err?.type === 'aborted' || err?.code === 'ABORT_ERR';
+  return (
+    err?.name === "AbortError" ||
+    err?.type === "aborted" ||
+    err?.code === "ABORT_ERR"
+  );
 }
 
 function writeLogAsync(msg) {
-  if (logStream && logStream.writable && !logStream.writableEnded && !logStream.destroyed && !logStream.errored) {
-    logStream.write(msg + '\n');
+  if (
+    logStream &&
+    logStream.writable &&
+    !logStream.writableEnded &&
+    !logStream.destroyed &&
+    !logStream.errored
+  ) {
+    logStream.write(msg + "\n");
   }
 }
 
@@ -129,7 +147,7 @@ export async function flushLogs() {
     isConsoleIntercepted = false;
   }
   if (activeAbortHandler) {
-    process.removeListener('uncaughtException', activeAbortHandler);
+    process.removeListener("uncaughtException", activeAbortHandler);
     activeAbortHandler = null;
   }
   if (!logStream) {
@@ -163,20 +181,22 @@ export async function flushLogs() {
 }
 
 function shouldRedirectLog(msg) {
-  if (typeof msg !== 'string') {
+  if (typeof msg !== "string") {
     return false;
   }
   return (
-    msg.includes('[DEBUG]') ||
-    msg.includes('[PolicyEngine.check]') ||
-    msg.includes('[Routing]') ||
-    msg.includes('[TopicTool]') ||
-    msg.includes('Experiments loaded') ||
-    msg.includes('Loading ignore patterns') ||
-    msg.includes('Ripgrep is not available') ||
-    /Tool with name ['"].*?['"] (?:already registered|has already been)/i.test(msg) ||
-    msg.includes('GrepLogic:') ||
-    msg.includes('Loaded cached credentials')
+    msg.includes("[DEBUG]") ||
+    msg.includes("[PolicyEngine.check]") ||
+    msg.includes("[Routing]") ||
+    msg.includes("[TopicTool]") ||
+    msg.includes("Experiments loaded") ||
+    msg.includes("Loading ignore patterns") ||
+    msg.includes("Ripgrep is not available") ||
+    /Tool with name ['"].*?['"] (?:already registered|has already been)/i.test(
+      msg,
+    ) ||
+    msg.includes("GrepLogic:") ||
+    msg.includes("Loaded cached credentials")
   );
 }
 
@@ -190,10 +210,16 @@ function setupConsoleIntercept() {
 
   function createInterceptor(originalWrite) {
     return function (chunk, encoding, callback) {
-      const str = chunk ? chunk.toString() : '';
+      const str = chunk ? chunk.toString() : "";
 
-      if (logStream && logStream.writable && !logStream.writableEnded && !logStream.destroyed && !logStream.errored) {
-        if (typeof encoding === 'string') {
+      if (
+        logStream &&
+        logStream.writable &&
+        !logStream.writableEnded &&
+        !logStream.destroyed &&
+        !logStream.errored
+      ) {
+        if (typeof encoding === "string") {
           logStream.write(chunk, encoding);
         } else {
           logStream.write(chunk);
@@ -201,9 +227,9 @@ function setupConsoleIntercept() {
       }
 
       if (shouldRedirectLog(str)) {
-        if (typeof encoding === 'function') {
+        if (typeof encoding === "function") {
           encoding();
-        } else if (typeof callback === 'function') {
+        } else if (typeof callback === "function") {
           callback();
         }
         return true;
@@ -228,12 +254,14 @@ export async function initializeAgentRunner() {
   }
   initPromise = (async () => {
     repoRoot = await getRepoRoot();
-    const logDir = path.join(repoRoot, '.gemini', 'tmp');
+    const logDir = path.join(repoRoot, ".gemini", "tmp");
     await fsPromises.mkdir(logDir, { recursive: true });
-    const logPath = path.join(logDir, 'orchestrator.log');
-    logStream = fs.createWriteStream(logPath, { flags: 'a' });
-    logStream.on('error', (err) => {
-      console.debug(`[DEBUG] Debug log stream error encountered: ${err.message}`);
+    const logPath = path.join(logDir, "orchestrator.log");
+    logStream = fs.createWriteStream(logPath, { flags: "a" });
+    logStream.on("error", (err) => {
+      console.debug(
+        `[DEBUG] Debug log stream error encountered: ${err.message}`,
+      );
     });
     setupConsoleIntercept();
 
@@ -243,36 +271,45 @@ export async function initializeAgentRunner() {
         if (isAbortError(err)) {
           return;
         }
-        process.removeListener('uncaughtException', activeAbortHandler);
+        process.removeListener("uncaughtException", activeAbortHandler);
         activeAbortHandler = null;
-        if (process.listenerCount('uncaughtException') > 0) {
-          process.emit('uncaughtException', err, origin);
+        if (process.listenerCount("uncaughtException") > 0) {
+          process.emit("uncaughtException", err, origin);
         } else {
           throw err;
         }
       };
-      process.on('uncaughtException', activeAbortHandler);
+      process.on("uncaughtException", activeAbortHandler);
     }
 
     let modelConfig;
     try {
-      const settingsStr = await fsPromises.readFile(path.join(repoRoot, '.gemini/settings.json'), 'utf8');
+      const settingsStr = await fsPromises.readFile(
+        path.join(repoRoot, ".gemini/settings.json"),
+        "utf8",
+      );
       const settingsObj = JSON.parse(settingsStr);
       modelConfig = settingsObj.models || {};
     } catch (err) {
-      console.debug(`[DEBUG] Could not load .gemini/settings.json models: ${err.message}. Using defaults.`);
+      console.debug(
+        `[DEBUG] Could not load .gemini/settings.json models: ${err.message}. Using defaults.`,
+      );
       modelConfig = {};
     }
 
-    MODEL_PRO = modelConfig.pro || 'gemini-3.1-pro-preview';
-    MODEL_FLASH = modelConfig.flash || 'gemini-3.8-flash';
-    MODEL_FLASH_LITE = modelConfig.flash_lite || 'gemini-3.1-flash-lite';
+    MODEL_PRO = modelConfig.pro || "gemini-3.1-pro-preview";
+    MODEL_FLASH = modelConfig.flash || "gemini-3.8-flash";
+    MODEL_FLASH_LITE = modelConfig.flash_lite || "gemini-3.1-flash-lite";
     MODEL_HIERARCHY = [MODEL_PRO, MODEL_FLASH, MODEL_FLASH_LITE];
 
     return {
       repoRoot,
       logPath,
-      models: { pro: MODEL_PRO, flash: MODEL_FLASH, flash_lite: MODEL_FLASH_LITE },
+      models: {
+        pro: MODEL_PRO,
+        flash: MODEL_FLASH,
+        flash_lite: MODEL_FLASH_LITE,
+      },
     };
   })().catch((err) => {
     initPromise = null;
@@ -284,7 +321,7 @@ export async function initializeAgentRunner() {
 
 function getModelFallbackSequence(requestedModel) {
   let modelName = requestedModel;
-  if (!modelName || modelName === 'auto-gemini-3') {
+  if (!modelName || modelName === "auto-gemini-3") {
     modelName = MODEL_PRO;
   }
   const index = MODEL_HIERARCHY.indexOf(modelName);
@@ -294,22 +331,22 @@ function getModelFallbackSequence(requestedModel) {
   return MODEL_HIERARCHY.slice(index);
 }
 
-const STANDARD_STRING_PROPS = ['message', 'name', 'reason', 'code', 'status'];
-const NESTED_KEYS = ['error', 'cause', 'details', 'errors'];
+const STANDARD_STRING_PROPS = ["message", "name", "reason", "code", "status"];
+const NESTED_KEYS = ["error", "cause", "details", "errors"];
 const IGNORED_KEYS = new Set([
-  'config',
-  'request',
-  'response',
-  'socket',
-  'req',
-  'res',
-  'stack',
-  'options',
-  'params',
-  'agent',
-  'session',
-  'runner',
-  'client',
+  "config",
+  "request",
+  "response",
+  "socket",
+  "req",
+  "res",
+  "stack",
+  "options",
+  "params",
+  "agent",
+  "session",
+  "runner",
+  "client",
   ...STANDARD_STRING_PROPS,
   ...NESTED_KEYS,
 ]);
@@ -333,10 +370,10 @@ function testObjectForMaxTurns(target, depth = 0, seen = new Set()) {
   if (!target || depth > 4) {
     return false;
   }
-  if (typeof target === 'string') {
+  if (typeof target === "string") {
     return MAX_TURNS_REGEX.test(target);
   }
-  if (typeof target !== 'object') {
+  if (typeof target !== "object") {
     return MAX_TURNS_REGEX.test(String(target));
   }
   if (seen.has(target)) {
@@ -346,10 +383,10 @@ function testObjectForMaxTurns(target, depth = 0, seen = new Set()) {
 
   if (Buffer.isBuffer(target)) {
     if (target.length <= 64 * 1024) {
-      const text = target.toString('utf8');
+      const text = target.toString("utf8");
       try {
         const parsed = JSON.parse(text);
-        if (typeof parsed === 'object' && parsed !== null) {
+        if (typeof parsed === "object" && parsed !== null) {
           return testObjectForMaxTurns(parsed, depth + 1, seen);
         }
       } catch (parseErr) {
@@ -360,7 +397,10 @@ function testObjectForMaxTurns(target, depth = 0, seen = new Set()) {
     return false;
   }
 
-  if (typeof ArrayBuffer !== 'undefined' && (target instanceof ArrayBuffer || ArrayBuffer.isView(target))) {
+  if (
+    typeof ArrayBuffer !== "undefined" &&
+    (target instanceof ArrayBuffer || ArrayBuffer.isView(target))
+  ) {
     return false;
   }
 
@@ -376,7 +416,7 @@ function testObjectForMaxTurns(target, depth = 0, seen = new Set()) {
   for (const prop of STANDARD_STRING_PROPS) {
     const val = safeGet(target, prop);
     if (val !== null && val !== undefined) {
-      if (typeof val !== 'object') {
+      if (typeof val !== "object") {
         if (MAX_TURNS_REGEX.test(String(val))) {
           return true;
         }
@@ -389,7 +429,7 @@ function testObjectForMaxTurns(target, depth = 0, seen = new Set()) {
   for (const key of NESTED_KEYS) {
     const val = safeGet(target, key);
     if (val !== null && val !== undefined) {
-      if (typeof val !== 'object') {
+      if (typeof val !== "object") {
         if (MAX_TURNS_REGEX.test(String(val))) {
           return true;
         }
@@ -399,23 +439,23 @@ function testObjectForMaxTurns(target, depth = 0, seen = new Set()) {
     }
   }
 
-  const responseObj = safeGet(target, 'response');
-  if (responseObj && typeof responseObj === 'object') {
-    const data = safeGet(responseObj, 'data');
+  const responseObj = safeGet(target, "response");
+  if (responseObj && typeof responseObj === "object") {
+    const data = safeGet(responseObj, "data");
     if (data !== null && data !== undefined) {
       if (testObjectForMaxTurns(data, depth + 1, seen)) {
         return true;
       }
     }
-    const body = safeGet(responseObj, 'body');
+    const body = safeGet(responseObj, "body");
     if (body !== null && body !== undefined && body !== data) {
       if (testObjectForMaxTurns(body, depth + 1, seen)) {
         return true;
       }
     }
-    const statusText = safeGet(responseObj, 'statusText');
+    const statusText = safeGet(responseObj, "statusText");
     if (statusText !== null && statusText !== undefined) {
-      if (typeof statusText !== 'object') {
+      if (typeof statusText !== "object") {
         if (MAX_TURNS_REGEX.test(String(statusText))) {
           return true;
         }
@@ -423,7 +463,11 @@ function testObjectForMaxTurns(target, depth = 0, seen = new Set()) {
         return true;
       }
     }
-  } else if (responseObj !== null && responseObj !== undefined && typeof responseObj !== 'object') {
+  } else if (
+    responseObj !== null &&
+    responseObj !== undefined &&
+    typeof responseObj !== "object"
+  ) {
     if (MAX_TURNS_REGEX.test(String(responseObj))) {
       return true;
     }
@@ -441,11 +485,18 @@ function testObjectForMaxTurns(target, depth = 0, seen = new Set()) {
       continue;
     }
     const val = safeGet(target, key);
-    if (val !== false && val !== null && val !== undefined && val !== 0 && val !== '' && MAX_TURNS_REGEX.test(key)) {
+    if (
+      val !== false &&
+      val !== null &&
+      val !== undefined &&
+      val !== 0 &&
+      val !== "" &&
+      MAX_TURNS_REGEX.test(key)
+    ) {
       return true;
     }
     if (val !== null && val !== undefined) {
-      if (typeof val !== 'object') {
+      if (typeof val !== "object") {
         if (MAX_TURNS_REGEX.test(String(val))) {
           return true;
         }
@@ -462,12 +513,15 @@ export function isMaxTurnsError(err) {
   if (!err) {
     return false;
   }
-  if (typeof err === 'string') {
+  if (typeof err === "string") {
     return MAX_TURNS_REGEX.test(err);
   }
-  if (typeof err === 'object') {
-    const directMessage = safeGet(err, 'message');
-    if (typeof directMessage === 'string' && MAX_TURNS_REGEX.test(directMessage)) {
+  if (typeof err === "object") {
+    const directMessage = safeGet(err, "message");
+    if (
+      typeof directMessage === "string" &&
+      MAX_TURNS_REGEX.test(directMessage)
+    ) {
       return true;
     }
   }
@@ -494,55 +548,62 @@ function isQuotaError(err) {
     return false;
   }
   const message = String(err.message || err).toLowerCase();
-  const name = String(err.name || '').toLowerCase();
+  const name = String(err.name || "").toLowerCase();
   return (
-    name.includes('quota') ||
-    message.includes('quota') ||
-    message.includes('resource_exhausted') ||
-    message.includes('429') ||
-    message.includes('rate limit') ||
-    message.includes('capacity') ||
-    message.includes('exhausted') ||
-    message.includes('exceeded')
+    name.includes("quota") ||
+    message.includes("quota") ||
+    message.includes("resource_exhausted") ||
+    message.includes("429") ||
+    message.includes("rate limit") ||
+    message.includes("capacity") ||
+    message.includes("exhausted") ||
+    message.includes("exceeded")
   );
 }
 
 function truncateDeep(val, maxLen = 2000, seen = new Set(), depth = 0) {
   if (depth > 20) {
-    return '[Max Depth Exceeded]';
+    return "[Max Depth Exceeded]";
   }
-  if (typeof val === 'string') {
+  if (typeof val === "string") {
     if (val.length > maxLen) {
-      return val.substring(0, maxLen) + `... [Truncated, total length: ${val.length} characters]`;
+      return (
+        val.substring(0, maxLen) +
+        `... [Truncated, total length: ${val.length} characters]`
+      );
     }
     return val;
   }
   if (Buffer.isBuffer(val)) {
-    return '[Buffer]';
+    return "[Buffer]";
   }
   if (Array.isArray(val)) {
     if (seen.has(val)) {
-      return '[Duplicate Reference]';
+      return "[Duplicate Reference]";
     }
     seen.add(val);
-    const res = val.slice(0, 100).map((item) => truncateDeep(item, maxLen, seen, depth + 1));
+    const res = val
+      .slice(0, 100)
+      .map((item) => truncateDeep(item, maxLen, seen, depth + 1));
     if (val.length > 100) {
       res.push(`... [Truncated ${val.length - 100} remaining items]`);
     }
     seen.delete(val);
     return res;
   }
-  if (typeof val === 'object' && val !== null) {
+  if (typeof val === "object" && val !== null) {
     if (seen.has(val)) {
-      return '[Duplicate Reference]';
+      return "[Duplicate Reference]";
     }
     seen.add(val);
     const res = {};
     if (val instanceof Error) {
       res.name = val.name;
       res.message =
-        typeof val.message === 'string' ? truncateDeep(val.message, maxLen, seen, depth + 1) : String(val.message);
-      if (typeof val.stack === 'string') {
+        typeof val.message === "string"
+          ? truncateDeep(val.message, maxLen, seen, depth + 1)
+          : String(val.message);
+      if (typeof val.stack === "string") {
         res.stack = truncateDeep(val.stack, maxLen, seen, depth + 1);
       }
     }
@@ -551,7 +612,7 @@ function truncateDeep(val, maxLen = 2000, seen = new Set(), depth = 0) {
       res[k] = truncateDeep(v, maxLen, seen, depth + 1);
     }
     if (entries.length > 100) {
-      res['...'] = `[Truncated ${entries.length - 100} remaining properties]`;
+      res["..."] = `[Truncated ${entries.length - 100} remaining properties]`;
     }
     seen.delete(val);
     return res;
@@ -576,7 +637,7 @@ function truncateDeep(val, maxLen = 2000, seen = new Set(), depth = 0) {
  */
 export async function runAgentSession({
   initialPrompt,
-  systemInstructions = '',
+  systemInstructions = "",
   requestedModel,
   blockTools = [],
   allowedTools = null,
@@ -598,12 +659,20 @@ export async function runAgentSession({
     const fallbackSequence = getModelFallbackSequence(startingModel);
     const effectiveMaxTurnsOverride = maxTurnsOverride ?? inputMaxTurns;
     const isNumeric =
-      typeof effectiveMaxTurnsOverride === 'number' ||
-      (typeof effectiveMaxTurnsOverride === 'string' && effectiveMaxTurnsOverride.trim() !== '');
-    const parsedTurnsOverride = isNumeric ? Number(effectiveMaxTurnsOverride) : NaN;
-    const hasTurnOverride = Number.isInteger(parsedTurnsOverride) && parsedTurnsOverride > 0;
+      typeof effectiveMaxTurnsOverride === "number" ||
+      (typeof effectiveMaxTurnsOverride === "string" &&
+        effectiveMaxTurnsOverride.trim() !== "");
+    const parsedTurnsOverride = isNumeric
+      ? Number(effectiveMaxTurnsOverride)
+      : NaN;
+    const hasTurnOverride =
+      Number.isInteger(parsedTurnsOverride) && parsedTurnsOverride > 0;
 
-    if (effectiveMaxTurnsOverride !== undefined && effectiveMaxTurnsOverride !== null && !hasTurnOverride) {
+    if (
+      effectiveMaxTurnsOverride !== undefined &&
+      effectiveMaxTurnsOverride !== null &&
+      !hasTurnOverride
+    ) {
       console.warn(
         `⚠️ Invalid maxTurns override "${effectiveMaxTurnsOverride}". Expected a positive integer. Falling back to default model turn budget.`,
       );
@@ -611,11 +680,11 @@ export async function runAgentSession({
 
     if (requireTopic && isolate) {
       throw new Error(
-        'Cannot enable requireTopic when isolate is true; isolated sessions do not have access to the update_topic tool.',
+        "Cannot enable requireTopic when isolate is true; isolated sessions do not have access to the update_topic tool.",
       );
     }
 
-    if (requireTopic && blockTools.includes('update_topic')) {
+    if (requireTopic && blockTools.includes("update_topic")) {
       throw new Error(
         'Cannot block "update_topic" tool when requireTopic is enabled; topics are required for session progress and user visibility.',
       );
@@ -630,7 +699,9 @@ export async function runAgentSession({
             flash: MODEL_FLASH,
             flash_lite: MODEL_FLASH_LITE,
           });
-      console.log(`\n[Initializing Gemini SDK Agentic Session] (Model: ${currentModel}, Max Turns: ${maxTurns})...`);
+      console.log(
+        `\n[Initializing Gemini SDK Agentic Session] (Model: ${currentModel}, Max Turns: ${maxTurns})...`,
+      );
 
       const topicInstructions = requireTopic
         ? `\n\n🎯 TOPIC & OBJECTIVE INSTRUCTIONS:
@@ -638,61 +709,79 @@ export async function runAgentSession({
 - Update the topic whenever you transition phases (e.g., Research -> Strategy -> Execution -> Validation) or whenever your strategic intent shifts.
 - Keep your strategic_intent granular and actionable (e.g., "Empirically reproduce failure in parser.test.js", "Refactor buffer allocation in chunk.go").
 - Do NOT output "Intent: <reason>" before each tool call.`
-        : '';
+        : "";
 
       const intentInstructions = validateIntent
         ? `\n\n⚠️ TOOL USAGE INSTRUCTIONS: Immediately before calling a tool, you MUST output a single short sentence starting with "Intent:" explaining why you are calling it.`
-        : '';
+        : "";
 
-      let skillsContext = '';
+      let skillsContext = "";
       if (!isolate) {
         try {
           skillsContext = await loadWorkspaceSkillsContext(repoRoot);
         } catch {
-          skillsContext = '';
+          skillsContext = "";
         }
       }
 
       const hasSkillsAlready =
-        typeof systemInstructions === 'string' &&
-        (systemInstructions.includes('<available_skills>') || systemInstructions.includes('Skills-First Mandate'));
+        typeof systemInstructions === "string" &&
+        (systemInstructions.includes("<available_skills>") ||
+          systemInstructions.includes("Skills-First Mandate"));
 
       const modelInstructions =
-        (systemInstructions || 'You are a highly capable agentic assistant.') +
-        (hasSkillsAlready ? '' : skillsContext) +
+        (systemInstructions || "You are a highly capable agentic assistant.") +
+        (hasSkillsAlready ? "" : skillsContext) +
         topicInstructions +
         intentInstructions +
         `\n\n⚠️ IMPORTANT TURN BUDGET: You are allowed a MAXIMUM of ${maxTurns} turns/iterations for this entire run. Conduct yourself efficiently, use tools in parallel, avoid unnecessary turns, and complete your task before reaching this limit.`;
 
       const noOpTool = tool(
         {
-          name: 'no_op',
-          description: 'A dummy tool that does nothing.',
-          inputSchema: z.object({ dummy: z.string().optional().describe('Ignored parameter') }),
+          name: "no_op",
+          description: "A dummy tool that does nothing.",
+          inputSchema: z.object({
+            dummy: z.string().optional().describe("Ignored parameter"),
+          }),
         },
-        async () => 'No operation performed.',
+        async () => "No operation performed.",
       );
 
       const updateTopicTool = tool(
         {
-          name: 'update_topic',
+          name: "update_topic",
           description:
-            'Manages your narrative flow and establishes your objective. Call this before executing tools and when transitioning phases.',
+            "Manages your narrative flow and establishes your objective. Call this before executing tools and when transitioning phases.",
           inputSchema: z.object({
-            strategic_intent: z.string().optional().describe('A statement of your immediate granular intent.'),
-            title: z.string().optional().describe('The title of the new topic or chapter.'),
-            summary: z.string().optional().describe('A summary of current progress and next steps.'),
+            strategic_intent: z
+              .string()
+              .optional()
+              .describe("A statement of your immediate granular intent."),
+            title: z
+              .string()
+              .optional()
+              .describe("The title of the new topic or chapter."),
+            summary: z
+              .string()
+              .optional()
+              .describe("A summary of current progress and next steps."),
           }),
         },
         async ({ strategic_intent, title } = {}) => {
-          return `Topic updated to: ${title || strategic_intent || 'default'}`;
+          return `Topic updated to: ${title || strategic_intent || "default"}`;
         },
       );
 
-      const hasTopicTool = customTools.some((t) => (t?.name || t?.definition?.name) === 'update_topic');
-      const finalTools = isolate ? [noOpTool] : !hasTopicTool ? [...customTools, updateTopicTool] : customTools;
+      const hasTopicTool = customTools.some(
+        (t) => (t?.name || t?.definition?.name) === "update_topic",
+      );
+      const finalTools = isolate
+        ? [noOpTool]
+        : !hasTopicTool
+          ? [...customTools, updateTopicTool]
+          : customTools;
       const controller = new globalThis.AbortController();
-      let accumulatedText = '';
+      let accumulatedText = "";
       let turnTracker = null;
 
       try {
@@ -705,56 +794,68 @@ export async function runAgentSession({
 
         const session = agent.session();
         const rootDir = repoRoot || (await getRepoRoot());
-        const repoName = path.basename(rootDir) || 'workspace';
-        const projectTempDir = path.join(os.homedir(), '.gemini/tmp', repoName);
+        const repoName = path.basename(rootDir) || "workspace";
+        const projectTempDir = path.join(os.homedir(), ".gemini/tmp", repoName);
         await fsPromises.mkdir(projectTempDir, { recursive: true });
         session.config.getWorkspaceContext().addDirectory(projectTempDir);
         await session.initialize();
 
         // Register GrepSearch tool alias if grep_search is available in registry
-        const builtinGrep = session.config.toolRegistry.getTool('grep_search');
-        if (builtinGrep && typeof builtinGrep.constructor === 'function') {
+        const builtinGrep = session.config.toolRegistry.getTool("grep_search");
+        if (builtinGrep && typeof builtinGrep.constructor === "function") {
           const GrepToolClass = builtinGrep.constructor;
           class GrepSearchTool extends GrepToolClass {
             constructor(config) {
               super(config);
-              this.name = 'GrepSearch';
-              this.displayName = 'GrepSearch';
+              this.name = "GrepSearch";
+              this.displayName = "GrepSearch";
             }
             getSchema(modelId) {
               const schema = super.getSchema ? super.getSchema(modelId) : {};
               return {
                 ...schema,
-                name: 'GrepSearch',
+                name: "GrepSearch",
                 description:
-                  'Searches for a regular expression pattern within file contents across the workspace. Alias for grep_search.',
+                  "Searches for a regular expression pattern within file contents across the workspace. Alias for grep_search.",
               };
             }
           }
           try {
-            session.config.toolRegistry.registerTool(new GrepSearchTool(session.config));
+            session.config.toolRegistry.registerTool(
+              new GrepSearchTool(session.config),
+            );
             syncSessionTools(session);
           } catch (err) {
-            console.debug(`[DEBUG] Failed to register GrepSearch alias: ${err.message}`);
+            console.debug(
+              `[DEBUG] Failed to register GrepSearch alias: ${err.message}`,
+            );
           }
         }
 
-        const allowedSet = Array.isArray(allowedTools) ? new Set(allowedTools) : null;
-        if (allowedSet && (allowedSet.has('grep_search') || allowedSet.has('GrepSearch'))) {
-          allowedSet.add('grep_search');
-          allowedSet.add('GrepSearch');
+        const allowedSet = Array.isArray(allowedTools)
+          ? new Set(allowedTools)
+          : null;
+        if (
+          allowedSet &&
+          (allowedSet.has("grep_search") || allowedSet.has("GrepSearch"))
+        ) {
+          allowedSet.add("grep_search");
+          allowedSet.add("GrepSearch");
         }
 
         const blockedSet = new Set(blockTools || []);
-        if (blockedSet.has('grep_search') || blockedSet.has('GrepSearch')) {
-          blockedSet.add('grep_search');
-          blockedSet.add('GrepSearch');
+        if (blockedSet.has("grep_search") || blockedSet.has("GrepSearch")) {
+          blockedSet.add("grep_search");
+          blockedSet.add("GrepSearch");
         }
 
         if (isolate) {
           const registeredTools = session.config.toolRegistry.getAllToolNames();
           for (const toolName of registeredTools) {
-            if (toolName !== 'no_op' && (!allowedSet || !allowedSet.has(toolName))) {
+            if (
+              toolName !== "no_op" &&
+              (!allowedSet || !allowedSet.has(toolName))
+            ) {
               session.config.toolRegistry.unregisterTool(toolName);
             }
           }
@@ -762,33 +863,42 @@ export async function runAgentSession({
           // Enforce custom sandboxing by unregistering specified tools
           const registeredTools = session.config.toolRegistry.getAllToolNames();
           for (const toolName of registeredTools) {
-            if (allowedSet && !allowedSet.has(toolName) && toolName !== 'no_op') {
+            if (
+              allowedSet &&
+              !allowedSet.has(toolName) &&
+              toolName !== "no_op"
+            ) {
               session.config.toolRegistry.unregisterTool(toolName);
             } else if (blockedSet.has(toolName)) {
               session.config.toolRegistry.unregisterTool(toolName);
             }
           }
           // Always unregister invoke_agent to prevent unmonitored delegation
-          session.config.toolRegistry.unregisterTool('invoke_agent');
+          session.config.toolRegistry.unregisterTool("invoke_agent");
         }
 
         // Synchronize advertised session declarations with updated registry state
         syncSessionTools(session);
 
-        let currentTurnText = '';
-        let unrenderedProse = '';
+        let currentTurnText = "";
+        let unrenderedProse = "";
         const pendingToolCalls = [];
 
         const flushProse = () => {
-          if (unrenderedProse && unrenderedProse.trim() !== '') {
+          if (unrenderedProse && unrenderedProse.trim() !== "") {
             console.log(renderProseCard(unrenderedProse));
-            unrenderedProse = '';
+            unrenderedProse = "";
           }
         };
 
-        const renderToolOutput = (toolName, args, result, status = 'success') => {
+        const renderToolOutput = (
+          toolName,
+          args,
+          result,
+          status = "success",
+        ) => {
           flushProse();
-          if (toolName === 'update_topic' && status !== 'error') {
+          if (toolName === "update_topic" && status !== "error") {
             console.log(
               renderTopicBanner({
                 topic: args?.title,
@@ -823,13 +933,22 @@ export async function runAgentSession({
                 (p) =>
                   !p.rendered &&
                   ((callId && p.callId && p.callId === callId) ||
-                    (p.toolName === toolName && JSON.stringify(p.args || {}) === argsStr)),
-              ) || pendingToolCalls.find((p) => !p.rendered && p.toolName === toolName);
+                    (p.toolName === toolName &&
+                      JSON.stringify(p.args || {}) === argsStr)),
+              ) ||
+              pendingToolCalls.find(
+                (p) => !p.rendered && p.toolName === toolName,
+              );
 
             if (pending) {
               pending.rendered = true;
             }
-            renderToolOutput(toolName, args, result, error ? 'error' : 'success');
+            renderToolOutput(
+              toolName,
+              args,
+              result,
+              error ? "error" : "success",
+            );
           },
         });
 
@@ -837,7 +956,7 @@ export async function runAgentSession({
           let currentPrompt = initialPrompt;
 
           while (!controller.signal.aborted) {
-            currentTurnText = '';
+            currentTurnText = "";
             let streamHaltedByBudget = false;
             let heartbeatInterval = null;
             let idleTimeoutTimer = null;
@@ -852,7 +971,7 @@ export async function runAgentSession({
                 idleTimeoutTimer = setTimeout(() => {
                   streamTimedOut = true;
                   const timeoutSec = Math.round(streamIdleTimeoutMs / 1000);
-                  const errMsg = `[Stream Timeout] No response received from ${currentModel || 'model'} for ${timeoutSec}s. Stream timed out.`;
+                  const errMsg = `[Stream Timeout] No response received from ${currentModel || "model"} for ${timeoutSec}s. Stream timed out.`;
                   writeLogAsync(errMsg);
                   console.warn(`\n⚠️ ${errMsg}`);
                   controller.abort(new Error(errMsg));
@@ -869,9 +988,11 @@ export async function runAgentSession({
 
               heartbeatInterval = setInterval(() => {
                 if (!firstChunkReceived && !controller.signal.aborted) {
-                  const elapsedSec = Math.round((Date.now() - streamStartTime) / 1000);
+                  const elapsedSec = Math.round(
+                    (Date.now() - streamStartTime) / 1000,
+                  );
                   console.log(
-                    `⏳ [Thinking] Waiting for ${currentModel || 'model'} response (${elapsedSec}s elapsed)...`,
+                    `⏳ [Thinking] Waiting for ${currentModel || "model"} response (${elapsedSec}s elapsed)...`,
                   );
                 }
               }, 15000);
@@ -881,12 +1002,17 @@ export async function runAgentSession({
 
               resetIdleTimeout();
 
-              const stream = session.sendStream(currentPrompt, controller.signal);
+              const stream = session.sendStream(
+                currentPrompt,
+                controller.signal,
+              );
 
               for await (const chunk of stream) {
                 if (streamTimedOut) {
                   const timeoutSec = Math.round(streamIdleTimeoutMs / 1000);
-                  throw new Error(`Stream idle timeout exceeded (${timeoutSec}s). No response from model.`);
+                  throw new Error(
+                    `Stream idle timeout exceeded (${timeoutSec}s). No response from model.`,
+                  );
                 }
 
                 resetIdleTimeout();
@@ -899,100 +1025,137 @@ export async function runAgentSession({
                   }
                 }
                 if (
-                  chunk.type === 'error' ||
-                  chunk.type === 'invalid_stream' ||
-                  chunk.type === 'agent_execution_blocked'
+                  chunk.type === "error" ||
+                  chunk.type === "invalid_stream" ||
+                  chunk.type === "agent_execution_blocked"
                 ) {
                   if (isMaxTurnsError(chunk.value)) {
-                    writeLogAsync(`[Turn Budget Reached] SDK reported max turns reached via chunk error.`);
+                    writeLogAsync(
+                      `[Turn Budget Reached] SDK reported max turns reached via chunk error.`,
+                    );
                     turnTracker.turnsExecuted = turnTracker.currentTurnBudget;
                     streamHaltedByBudget = true;
                     break;
                   }
                   throw new Error(
-                    `Agent execution failed: ${chunk.type}. Details: ${JSON.stringify(chunk.value || '')}`,
+                    `Agent execution failed: ${chunk.type}. Details: ${JSON.stringify(chunk.value || "")}`,
                   );
                 }
-                if (chunk.type === 'content') {
+                if (chunk.type === "content") {
                   const shouldContinue = turnTracker.onContent();
                   if (!shouldContinue) {
                     streamHaltedByBudget = true;
                     break;
                   }
-                  const text = chunk.value || '';
+                  const text = chunk.value || "";
                   accumulatedText += text;
                   currentTurnText += text;
                   unrenderedProse += text;
-                } else if (chunk.type === 'tool_call_request') {
+                } else if (chunk.type === "tool_call_request") {
                   flushProse();
                   const toolCall = chunk.value;
                   const toolName = toolCall.name;
-                  if (toolName === 'invoke_agent') {
-                    throw new Error('Sub-agent delegation is blocked.');
+                  if (toolName === "invoke_agent") {
+                    throw new Error("Sub-agent delegation is blocked.");
                   }
 
                   let args = toolCall.args;
-                  if (typeof args === 'string') {
+                  if (typeof args === "string") {
                     try {
                       args = JSON.parse(args);
                     } catch (err) {
-                      console.debug(`[DEBUG] Failed to parse tool arguments string as JSON: ${err.message}`);
+                      console.debug(
+                        `[DEBUG] Failed to parse tool arguments string as JSON: ${err.message}`,
+                      );
                     }
                   }
 
                   let formattedRawArgs;
-                  if (typeof args === 'object' && args !== null) {
-                    formattedRawArgs = JSON.stringify(truncateDeep(args, 2000), null, 2);
+                  if (typeof args === "object" && args !== null) {
+                    formattedRawArgs = JSON.stringify(
+                      truncateDeep(args, 2000),
+                      null,
+                      2,
+                    );
                   } else {
                     formattedRawArgs = String(args);
                   }
 
-                  writeLogAsync(`\n[Tool Call]: ${toolName}\nArguments:\n${formattedRawArgs}`);
+                  writeLogAsync(
+                    `\n[Tool Call]: ${toolName}\nArguments:\n${formattedRawArgs}`,
+                  );
 
                   let shouldContinue = true;
                   if (!turnTracker.hasSessionHooks) {
                     shouldContinue = turnTracker.onToolCall(toolName);
                   } else {
-                    shouldContinue = turnTracker.count <= turnTracker.currentTurnBudget;
+                    shouldContinue =
+                      turnTracker.count <= turnTracker.currentTurnBudget;
                   }
                   if (!shouldContinue) {
                     streamHaltedByBudget = true;
                     break;
                   }
 
-                  const reason = extractIntent(currentTurnText) || turnTracker.lastDeclaredIntent;
+                  const reason =
+                    extractIntent(currentTurnText) ||
+                    turnTracker.lastDeclaredIntent;
                   if (reason) {
                     turnTracker.lastDeclaredIntent = reason;
                   }
 
                   const callId = toolCall.callId || toolCall.id;
-                  pendingToolCalls.push({ callId, toolName, args, rendered: false });
-                } else if (chunk.type === 'tool_call_result') {
-                  currentTurnText = '';
+                  pendingToolCalls.push({
+                    callId,
+                    toolName,
+                    args,
+                    rendered: false,
+                  });
+                } else if (chunk.type === "tool_call_result") {
+                  currentTurnText = "";
                   if (!turnTracker.hasSessionHooks) {
                     turnTracker.onToolResult();
                   }
                   try {
                     const safeValue = truncateDeep(chunk.value, 2000);
-                    writeLogAsync(`\n[Tool Result]: ${JSON.stringify(safeValue, null, 2)}`);
+                    writeLogAsync(
+                      `\n[Tool Result]: ${JSON.stringify(safeValue, null, 2)}`,
+                    );
                   } catch (err) {
-                    console.debug(`[DEBUG] Failed to log tool call result: ${err.message}`);
+                    console.debug(
+                      `[DEBUG] Failed to log tool call result: ${err.message}`,
+                    );
                   }
-                  const resultCallId = chunk.callId || chunk.id || chunk.value?.callId || chunk.value?.id;
+                  const resultCallId =
+                    chunk.callId ||
+                    chunk.id ||
+                    chunk.value?.callId ||
+                    chunk.value?.id;
                   let pendingIndex = -1;
                   if (resultCallId) {
-                    pendingIndex = pendingToolCalls.findIndex((p) => p.callId === resultCallId);
+                    pendingIndex = pendingToolCalls.findIndex(
+                      (p) => p.callId === resultCallId,
+                    );
                   }
                   const pending =
-                    pendingIndex !== -1 ? pendingToolCalls.splice(pendingIndex, 1)[0] : pendingToolCalls.shift();
+                    pendingIndex !== -1
+                      ? pendingToolCalls.splice(pendingIndex, 1)[0]
+                      : pendingToolCalls.shift();
 
                   if (pending && !pending.rendered) {
                     pending.rendered = true;
                     const isError = Boolean(
-                      chunk.value && typeof chunk.value === 'object' && chunk.value.error === true,
+                      chunk.value &&
+                      typeof chunk.value === "object" &&
+                      chunk.value.error === true,
                     );
-                    const status = isError ? 'error' : 'success';
-                    renderToolOutput(pending.toolName, pending.args, chunk.value, status);
+                    const status = isError ? "error" : "success";
+                    renderToolOutput(
+                      pending.toolName,
+                      pending.args,
+                      chunk.value,
+                      status,
+                    );
                   }
                 }
               }
@@ -1000,12 +1163,19 @@ export async function runAgentSession({
               flushProse();
               if (streamTimedOut) {
                 const timeoutSec = Math.round(streamIdleTimeoutMs / 1000);
-                throw new Error(`Stream idle timeout exceeded (${timeoutSec}s). No response from model.`);
+                throw new Error(
+                  `Stream idle timeout exceeded (${timeoutSec}s). No response from model.`,
+                );
               }
               for (const pending of pendingToolCalls) {
                 if (!pending.rendered) {
                   pending.rendered = true;
-                  renderToolOutput(pending.toolName, pending.args, null, 'error');
+                  renderToolOutput(
+                    pending.toolName,
+                    pending.args,
+                    null,
+                    "error",
+                  );
                 }
               }
               pendingToolCalls.length = 0;
@@ -1013,12 +1183,17 @@ export async function runAgentSession({
               flushProse();
               if (streamTimedOut) {
                 const timeoutSec = Math.round(streamIdleTimeoutMs / 1000);
-                throw new Error(`Stream idle timeout exceeded (${timeoutSec}s). No response from model.`, {
-                  cause: err,
-                });
+                throw new Error(
+                  `Stream idle timeout exceeded (${timeoutSec}s). No response from model.`,
+                  {
+                    cause: err,
+                  },
+                );
               }
               if (isMaxTurnsError(err)) {
-                writeLogAsync(`[Turn Budget Reached] SDK threw max turns error during stream: ${err.message}`);
+                writeLogAsync(
+                  `[Turn Budget Reached] SDK threw max turns error during stream: ${err.message}`,
+                );
                 turnTracker.turnsExecuted = turnTracker.currentTurnBudget;
                 streamHaltedByBudget = true;
               } else {
@@ -1038,13 +1213,20 @@ export async function runAgentSession({
                 `[Turn Limit Reached] Tracker detected budget limit (${turnTracker.count}/${turnTracker.currentTurnBudget}).`,
               );
               if (hasTurnOverride) {
-                writeLogAsync(`[Turn Limit Reached] Override limit enforced as a hard stop.`);
+                writeLogAsync(
+                  `[Turn Limit Reached] Override limit enforced as a hard stop.`,
+                );
                 return accumulatedText;
               }
 
-              const summary = await requestHandoffSummary(agent, session, writeLogAsync, controller);
+              const summary = await requestHandoffSummary(
+                agent,
+                session,
+                writeLogAsync,
+                controller,
+              );
               if (summary) {
-                accumulatedText += '\n\n' + summary;
+                accumulatedText += "\n\n" + summary;
               }
 
               const decision = await promptTurnBudgetExhaustion(
@@ -1063,7 +1245,8 @@ export async function runAgentSession({
               bumpTurnCapacity(agent, session, maxTurns);
               syncSessionTools(session);
               turnTracker.resetStepLatch();
-              currentPrompt = 'Please continue working to complete the task based on your handoff checkpoint summary.';
+              currentPrompt =
+                "Please continue working to complete the task based on your handoff checkpoint summary.";
               continue;
             }
 
@@ -1090,7 +1273,7 @@ export async function runAgentSession({
         turnTracker?.dispose();
       }
     }
-    throw new Error('All models in fallback sequence failed.');
+    throw new Error("All models in fallback sequence failed.");
   } finally {
     if (standalone) {
       await flushLogs();
