@@ -36,6 +36,7 @@ module "deploy_rancher" {
     "versions.tf"           = join("/", [local.rancher_path, "versions.tf"])
     "runningPods.sh"        = join("/", [local.rancher_path, "runningPods.sh"])
     "runningDeployments.sh" = join("/", [local.rancher_path, "runningDeployments.sh"])
+    "reconcile.sh"          = "${path.module}/reconcile.sh"
   }
   attempts     = 2
   interval     = 60
