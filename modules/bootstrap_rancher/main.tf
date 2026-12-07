@@ -18,6 +18,7 @@ module "bootstrap" {
     "outputs.tf"   = join("/", [local.bootstrap_path, "outputs.tf"]),
     "variables.tf" = join("/", [local.bootstrap_path, "variables.tf"]),
     "versions.tf"  = join("/", [local.bootstrap_path, "versions.tf"]),
+    "reconcile.sh" = "${path.module}/reconcile.sh",
   }
   attempts     = 5
   interval     = 60
