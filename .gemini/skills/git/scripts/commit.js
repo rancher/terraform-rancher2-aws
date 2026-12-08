@@ -16,6 +16,7 @@ export const DEFAULT_PRODUCT_ROOTS = [
   "variables.tf",
   "outputs.tf",
   "versions.tf",
+  ".github/workflows/",
 ];
 
 const CONVENTIONAL_COMMIT_REGEX =
