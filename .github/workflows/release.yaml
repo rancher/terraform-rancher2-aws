@@ -102,7 +102,7 @@ jobs:
     if: needs.release.outputs.release_pr
     runs-on: ubuntu-latest
     strategy:
-      fail-fast: false
+      fail-fast: true
       max-parallel: ${{ fromJson(needs.release.outputs.max-parallel-tests) }}
       matrix:
         include: ${{ fromJson(needs.release.outputs.tests) }}

@@ -1231,7 +1231,10 @@ test("gemini-dir-update unit tests", async (t) => {
     "formatGeminiFiles: executes prettier formatting and propagates failures",
     async () => {
       const repoDir = path.join(tmpBase, "format-test");
-      await fs.mkdir(path.join(repoDir, ".gemini"), { recursive: true });
+      await fs.mkdir(
+        path.join(repoDir, ".gemini", "node_modules", "prettier"),
+        { recursive: true },
+      );
 
       const commandsRun = [];
       const mockRunCmd = async (bin, args, opts) => {
@@ -1248,7 +1251,9 @@ test("gemini-dir-update unit tests", async (t) => {
       assert.strictEqual(commandsRun.length, 1);
       assert.strictEqual(commandsRun[0].bin, "npx");
       assert.deepStrictEqual(commandsRun[0].args, [
-        "--yes",
+        "--no-install",
+        "--prefix",
+        ".gemini",
         "prettier",
         ".gemini/**",
         "--write",
@@ -1268,13 +1273,23 @@ test("gemini-dir-update unit tests", async (t) => {
       });
       assert.strictEqual(resWithWrapper.success, true);
       assert.deepStrictEqual(commandsRun[0].args, [
-        "--yes",
+        "--no-install",
+        "--prefix",
+        ".gemini",
         "prettier",
         ".gemini/**",
         "gemini-dir-update.js",
         "--write",
         "--ignore-unknown",
       ]);
+
+      // Fails fast if local Prettier is missing
+      const noPrettierDir = path.join(tmpBase, "no-prettier-repo");
+      await fs.mkdir(noPrettierDir, { recursive: true });
+      await assert.rejects(
+        async () => formatGeminiFiles(noPrettierDir, { log: () => {} }),
+        /Local Prettier installation not found/,
+      );
 
       // Dry run
       const dryRunRes = await formatGeminiFiles(repoDir, {
@@ -1304,6 +1319,10 @@ test("gemini-dir-update unit tests", async (t) => {
     "runValidation: auto-remediates with formatGeminiFiles when validation initially fails",
     async () => {
       const repoDir = path.join(tmpBase, "validation-auto-remediation");
+      await fs.mkdir(
+        path.join(repoDir, ".gemini", "node_modules", "prettier"),
+        { recursive: true },
+      );
       await fs.mkdir(
         path.join(repoDir, ".gemini", "skills", "code-validation", "scripts"),
         { recursive: true },

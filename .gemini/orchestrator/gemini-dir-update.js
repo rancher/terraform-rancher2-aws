@@ -868,13 +868,33 @@ export async function formatGeminiFiles(
     formatTargets.push("gemini-dir-update.js");
   }
 
+  const localPrettierDir = path.join(
+    targetRoot,
+    ".gemini",
+    "node_modules",
+    "prettier",
+  );
+  if (runCmd === execFileAsync && !(await pathExists(localPrettierDir))) {
+    const errMsg = `Local Prettier installation not found at '${localPrettierDir}'. Ensure dependencies are installed before formatting.`;
+    log(`❌ [Format] ${errMsg}`);
+    throw new Error(errMsg);
+  }
+
   log(
-    `💅 [Format] Formatting platform files (npx --yes prettier ${formatTargets.join(" ")} --write)...`,
+    `💅 [Format] Formatting platform files (npx --no-install --prefix .gemini prettier ${formatTargets.join(" ")} --write)...`,
   );
   try {
     await runCmd(
       "npx",
-      ["--yes", "prettier", ...formatTargets, "--write", "--ignore-unknown"],
+      [
+        "--no-install",
+        "--prefix",
+        ".gemini",
+        "prettier",
+        ...formatTargets,
+        "--write",
+        "--ignore-unknown",
+      ],
       {
         cwd: targetRoot,
         maxBuffer: 5 * 1024 * 1024,

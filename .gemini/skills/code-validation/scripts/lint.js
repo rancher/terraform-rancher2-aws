@@ -96,17 +96,28 @@ export function parseLintArgs(rawArgs = []) {
   return { mode, fix };
 }
 
-export async function discoverLintPrerequisites(commandRunner, workingDir) {
-  // First attempt: probe make database for lint rule prerequisites
+export async function discoverPrerequisites(
+  commandRunner,
+  workingDir,
+  targetName,
+) {
+  // First attempt: probe make database for rule prerequisites
   try {
-    const dbRes = await commandRunner("make", ["-pn", "lint"], {
+    const dbRes = await commandRunner("make", ["-pn", targetName], {
       cwd: workingDir,
       stdio: "pipe",
     });
-    const output = `${dbRes.stdout || ""}\n${dbRes.stderr || ""}`;
-    const match = output.match(/^lint\s*:\s*([^#\n]+)/m);
+    const output = `${dbRes.stdout || ""}\n${dbRes.stderr || ""}`.replace(
+      /\\\r?\n[ \t]*/g,
+      " ",
+    );
+    const ruleRegex = new RegExp(`^${targetName}\\s*:\\s*([^#\\n]+)`, "m");
+    const match = output.match(ruleRegex);
     if (match && match[1]) {
-      const tokens = match[1].trim().split(/\s+/).filter(Boolean);
+      const tokens = match[1]
+        .trim()
+        .split(/\s+/)
+        .filter((t) => t && t !== "\\");
       if (tokens.length > 0) {
         return tokens;
       }
@@ -118,13 +129,18 @@ export async function discoverLintPrerequisites(commandRunner, workingDir) {
   // Second attempt: parse makefile directly if present
   for (const filename of ["GNUmakefile", "Makefile", "makefile"]) {
     try {
-      const content = await fs.readFile(
+      const rawContent = await fs.readFile(
         path.join(workingDir, filename),
         "utf8",
       );
-      const match = content.match(/^lint\s*:\s*([^#\n]+)/m);
+      const content = rawContent.replace(/\\\r?\n[ \t]*/g, " ");
+      const ruleRegex = new RegExp(`^${targetName}\\s*:\\s*([^#\\n]+)`, "m");
+      const match = content.match(ruleRegex);
       if (match && match[1]) {
-        const tokens = match[1].trim().split(/\s+/).filter(Boolean);
+        const tokens = match[1]
+          .trim()
+          .split(/\s+/)
+          .filter((t) => t && t !== "\\");
         if (tokens.length > 0) {
           return tokens;
         }
@@ -135,23 +151,50 @@ export async function discoverLintPrerequisites(commandRunner, workingDir) {
   }
 
   // Fallback default targets
-  return ["lint-scripts", "lint-format", "lint-commit"];
+  return targetName === "lint"
+    ? ["lint-scripts", "lint-format", "lint-commit"]
+    : ["fmt-prettier"];
 }
 
-async function runNonGoLintTargets(commandRunner, workingDir, stdio) {
-  const allPrereqs = await discoverLintPrerequisites(commandRunner, workingDir);
-  // Exclude Go-specific lint checks
-  const nonGoTargets = allPrereqs.filter((t) => !/\bgo\b|lint-go/i.test(t));
+export const discoverLintPrerequisites = (commandRunner, workingDir) =>
+  discoverPrerequisites(commandRunner, workingDir, "lint");
+
+export const discoverFmtPrerequisites = (commandRunner, workingDir) =>
+  discoverPrerequisites(commandRunner, workingDir, "fmt");
+
+async function runNonGoTargets(commandRunner, workingDir, targetName, stdio) {
+  const allPrereqs = await discoverPrerequisites(
+    commandRunner,
+    workingDir,
+    targetName,
+  );
+  // Exclude Go-specific checks
+  const nonGoTargets = allPrereqs.filter(
+    (t) => !/\bgo\b|lint-go|fmt-go/i.test(t),
+  );
 
   const targets = [];
   for (const t of nonGoTargets) {
-    const exists = await commandRunner("make", ["-q", t], {
+    const checkRes = await commandRunner("make", ["-q", t], {
       cwd: workingDir,
       stdio: "pipe",
-    })
-      .then((r) => r.code !== 2)
-      .catch(() => false);
-    if (exists) {
+    }).catch((err) => ({
+      code: err.code || 2,
+      stderr: err.message,
+      stdout: "",
+    }));
+
+    if (checkRes.code === 0 || checkRes.code === 1) {
+      targets.push(t);
+    } else if (checkRes.code === 2) {
+      const isMissing = new RegExp(
+        `No rule to make target ['\`"]?${t}['\`"]?\\.`,
+        "i",
+      ).test(`${checkRes.stderr || ""} ${checkRes.stdout || ""}`);
+      if (!isMissing) {
+        targets.push(t);
+      }
+    } else {
       targets.push(t);
     }
   }
@@ -160,7 +203,7 @@ async function runNonGoLintTargets(commandRunner, workingDir, stdio) {
     return {
       success: true,
       code: 0,
-      stdout: "No non-Go lint targets found in Makefile",
+      stdout: `No non-Go ${targetName} targets found in Makefile`,
       stderr: "",
     };
   }
@@ -190,6 +233,14 @@ async function runNonGoLintTargets(commandRunner, workingDir, stdio) {
   };
 }
 
+async function runNonGoLintTargets(commandRunner, workingDir, stdio) {
+  return runNonGoTargets(commandRunner, workingDir, "lint", stdio);
+}
+
+async function runNonGoFmtTargets(commandRunner, workingDir, stdio) {
+  return runNonGoTargets(commandRunner, workingDir, "fmt", stdio);
+}
+
 /**
  * Executes the linting harness asynchronously.
  *
@@ -212,6 +263,35 @@ export async function runLint({
   const workingDir = cwd || repoRoot;
 
   if (mode === "all") {
+    const hasGo = await fileExists(path.join(workingDir, "go.mod"));
+
+    if (!hasGo) {
+      let fmtRes = { success: true, code: 0, stdout: "", stderr: "" };
+      if (fix) {
+        fmtRes = await runNonGoFmtTargets(commandRunner, workingDir, stdio);
+      }
+      const lintRes = await runNonGoLintTargets(
+        commandRunner,
+        workingDir,
+        stdio,
+      );
+      const overallSuccess = fmtRes.success && lintRes.success;
+      return {
+        success: overallSuccess,
+        code: overallSuccess ? 0 : lintRes.code || fmtRes.code || 1,
+        stdout: [
+          fmtRes.stdout,
+          lintRes.stdout,
+          "Skipping lint-go: no go.mod found",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        stderr: [fmtRes.stderr, lintRes.stderr].filter(Boolean).join("\n"),
+        mode,
+        fix,
+      };
+    }
+
     if (fix) {
       const fmtRes = await commandRunner("make", ["fmt"], {
         cwd: workingDir,
@@ -221,86 +301,21 @@ export async function runLint({
         cwd: workingDir,
         stdio,
       });
-      const hasGo = await fileExists(path.join(workingDir, "go.mod"));
-      let lintSuccess = lintRes.success;
-      let lintCode = lintRes.code;
-      let lintStdout = lintRes.stdout;
-      let lintStderr = lintRes.stderr;
-      const combinedOutput = `${lintRes.stderr || ""}\n${lintRes.stdout || ""}`;
-      if (
-        !lintSuccess &&
-        !hasGo &&
-        /directory prefix \. does not contain main module/i.test(combinedOutput)
-      ) {
-        const nonGoRes = await runNonGoLintTargets(
-          commandRunner,
-          workingDir,
-          stdio,
-        );
-        lintSuccess = nonGoRes.success;
-        lintCode = nonGoRes.code;
-        lintStdout = [
-          lintStdout,
-          nonGoRes.stdout,
-          "Skipping lint-go: no go.mod found",
-        ]
-          .filter(Boolean)
-          .join("\n");
-        lintStderr = [lintStderr, nonGoRes.stderr].filter(Boolean).join("\n");
-      }
-      const overallSuccess = fmtRes.success && lintSuccess;
+      const overallSuccess = fmtRes.success && lintRes.success;
       return {
         success: overallSuccess,
-        code: overallSuccess ? 0 : lintCode || fmtRes.code || 1,
-        stdout: [fmtRes.stdout, lintStdout].filter(Boolean).join("\n"),
-        stderr: [fmtRes.stderr, lintStderr].filter(Boolean).join("\n"),
+        code: overallSuccess ? 0 : lintRes.code || fmtRes.code || 1,
+        stdout: [fmtRes.stdout, lintRes.stdout].filter(Boolean).join("\n"),
+        stderr: [fmtRes.stderr, lintRes.stderr].filter(Boolean).join("\n"),
         mode,
         fix,
       };
     }
+
     const result = await commandRunner("make", ["lint"], {
       cwd: workingDir,
       stdio,
     });
-    const hasGo = await fileExists(path.join(workingDir, "go.mod"));
-    const combinedOutput = `${result.stderr || ""}\n${result.stdout || ""}`;
-    if (
-      !result.success &&
-      !hasGo &&
-      /directory prefix \. does not contain main module/i.test(combinedOutput)
-    ) {
-      const nonGoRes = await runNonGoLintTargets(
-        commandRunner,
-        workingDir,
-        stdio,
-      );
-      if (nonGoRes.success) {
-        return {
-          ...result,
-          success: true,
-          code: 0,
-          stdout: [
-            result.stdout,
-            nonGoRes.stdout,
-            "Skipping lint-go: no go.mod found",
-          ]
-            .filter(Boolean)
-            .join("\n"),
-          stderr: "",
-          mode,
-          fix,
-        };
-      }
-      return {
-        ...result,
-        success: false,
-        code: nonGoRes.code || 1,
-        stdout: [result.stdout, nonGoRes.stdout].filter(Boolean).join("\n"),
-        stderr: [result.stderr, nonGoRes.stderr].filter(Boolean).join("\n"),
-        mode,
-        fix,
-      };
-    }
     return { ...result, mode, fix };
   }
 
@@ -310,10 +325,10 @@ export async function runLint({
       const hasGo = await fileExists(path.join(workingDir, "go.mod"));
       if (!hasGo) {
         return {
-          success: false,
-          code: 1,
-          stdout: "",
-          stderr: `Cannot run golangci-lint: no go.mod found in '${workingDir}'`,
+          success: true,
+          code: 0,
+          stdout: `Skipping golangci-lint: no go.mod found in '${workingDir}'`,
+          stderr: "",
           mode,
           fix,
         };

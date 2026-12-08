@@ -8,15 +8,7 @@ import { pushBranch } from "./push.js";
 
 const execFileAsync = promisify(execFile);
 
-export const DEFAULT_PRODUCT_ROOTS = [
-  "internal/",
-  "modules/",
-  "examples/",
-  "main.tf",
-  "variables.tf",
-  "outputs.tf",
-  "versions.tf",
-];
+export const DEFAULT_PRODUCT_ROOTS = ["internal/", ".github/workflows/"];
 
 const CONVENTIONAL_COMMIT_REGEX =
   /^(refactor|feat|fix|docs|test|build|ci|chore|env|dev)(?:\([^)]+\))?(!?): .+/i;
