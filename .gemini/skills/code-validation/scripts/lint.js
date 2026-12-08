@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fileExists, getRepoRoot, runCommand } from "./utils.js";
@@ -95,10 +96,55 @@ export function parseLintArgs(rawArgs = []) {
   return { mode, fix };
 }
 
+export async function discoverLintPrerequisites(commandRunner, workingDir) {
+  // First attempt: probe make database for lint rule prerequisites
+  try {
+    const dbRes = await commandRunner("make", ["-pn", "lint"], {
+      cwd: workingDir,
+      stdio: "pipe",
+    });
+    const output = `${dbRes.stdout || ""}\n${dbRes.stderr || ""}`;
+    const match = output.match(/^lint\s*:\s*([^#\n]+)/m);
+    if (match && match[1]) {
+      const tokens = match[1].trim().split(/\s+/).filter(Boolean);
+      if (tokens.length > 0) {
+        return tokens;
+      }
+    }
+  } catch {
+    // Fall back to reading makefile directly
+  }
+
+  // Second attempt: parse makefile directly if present
+  for (const filename of ["GNUmakefile", "Makefile", "makefile"]) {
+    try {
+      const content = await fs.readFile(
+        path.join(workingDir, filename),
+        "utf8",
+      );
+      const match = content.match(/^lint\s*:\s*([^#\n]+)/m);
+      if (match && match[1]) {
+        const tokens = match[1].trim().split(/\s+/).filter(Boolean);
+        if (tokens.length > 0) {
+          return tokens;
+        }
+      }
+    } catch {
+      // Continue to next file
+    }
+  }
+
+  // Fallback default targets
+  return ["lint-scripts", "lint-format", "lint-commit"];
+}
+
 async function runNonGoLintTargets(commandRunner, workingDir, stdio) {
-  const candidateTargets = ["lint-scripts", "lint-format", "lint-commit"];
+  const allPrereqs = await discoverLintPrerequisites(commandRunner, workingDir);
+  // Exclude Go-specific lint checks
+  const nonGoTargets = allPrereqs.filter((t) => !/\bgo\b|lint-go/i.test(t));
+
   const targets = [];
-  for (const t of candidateTargets) {
+  for (const t of nonGoTargets) {
     const exists = await commandRunner("make", ["-q", t], {
       cwd: workingDir,
       stdio: "pipe",

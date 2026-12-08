@@ -20,7 +20,7 @@ export async function findPR({ octokit, owner, repo, target }) {
     trimmedTarget !== "current" &&
     trimmedTarget !== "HEAD"
   ) {
-    const urlMatch = trimmedTarget.match(/\/pull\/(\d+)/);
+    const urlMatch = trimmedTarget.match(/\/(?:pull|issues)\/(\d+)/);
     if (/^#?\d+$/.test(trimmedTarget)) {
       pullNumber = parseInt(trimmedTarget.replace(/^#/, ""), 10);
     } else if (urlMatch) {
@@ -81,13 +81,24 @@ export async function findPR({ octokit, owner, repo, target }) {
     }
   }
 
-  const { data: pr } = await octokit.rest.pulls.get({
-    owner,
-    repo,
-    pull_number: pullNumber,
-  });
-
-  return pr;
+  try {
+    const { data: pr } = await octokit.rest.pulls.get({
+      owner,
+      repo,
+      pull_number: pullNumber,
+    });
+    return pr;
+  } catch (err) {
+    if (err.status === 404 && octokit.rest?.issues?.get) {
+      const { data: issue } = await octokit.rest.issues.get({
+        owner,
+        repo,
+        issue_number: pullNumber,
+      });
+      return issue;
+    }
+    throw err;
+  }
 }
 
 /**

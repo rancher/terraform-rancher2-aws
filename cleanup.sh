@@ -260,7 +260,7 @@ cleanup_single_id() {
 
   local resources_to_clear=""
   if command -v leftovers >/dev/null 2>&1; then
-    resources_to_clear="$(leftovers -d --iaas=aws --aws-region="$AWS_REGION" --filter="Id:$IDENTIFIER" 2>/dev/null | grep -v 'AccessDenied' || true)"
+    resources_to_clear="$(leftovers -d --iaas=aws --aws-region="$AWS_REGION" --filter="Id:$IDENTIFIER" 2>/dev/null | grep -vE 'AccessDenied|status code:' || true)"
     local resources_ids=""
     resources_ids="$(echo "$resources_to_clear" | awk -F"Id:" '{print $2}' | awk -F"," '{print $1}' | awk -F")" '{print $1}' | sort | uniq)"
 
@@ -280,12 +280,12 @@ cleanup_single_id() {
       local sub_identifier="$sub_id"
       local attempts=0
 
-      resources_to_clear="$(leftovers -d --iaas=aws --aws-region="$AWS_REGION" --filter="Id:$sub_identifier" 2>/dev/null | grep -v 'AccessDenied' || true)"
+      resources_to_clear="$(leftovers -d --iaas=aws --aws-region="$AWS_REGION" --filter="Id:$sub_identifier" 2>/dev/null | grep -vE 'AccessDenied|status code:' || true)"
       while [ -n "$resources_to_clear" ] && [ $attempts -lt $max_attempts ]; do
         echo -e "found these resources to clear:\n $resources_to_clear\n"
-        leftovers --iaas=aws --aws-region="$AWS_REGION" --filter="Id:$sub_identifier" --no-confirm 2>/dev/null | grep -v 'AccessDenied' || true
+        leftovers --iaas=aws --aws-region="$AWS_REGION" --filter="Id:$sub_identifier" --no-confirm 2>/dev/null | grep -vE 'AccessDenied|status code:' || true
         sleep 10
-        resources_to_clear="$(leftovers -d --iaas=aws --aws-region="$AWS_REGION" --filter="Id:$sub_identifier" 2>/dev/null | grep -v 'AccessDenied' || true)"
+        resources_to_clear="$(leftovers -d --iaas=aws --aws-region="$AWS_REGION" --filter="Id:$sub_identifier" 2>/dev/null | grep -vE 'AccessDenied|status code:' || true)"
         if [ -n "$resources_to_clear" ]; then
           echo "Some resources failed to clear, retrying in $((attempts * 10)) seconds..."
         fi
