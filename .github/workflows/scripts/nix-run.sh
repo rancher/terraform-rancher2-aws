@@ -42,26 +42,52 @@ if [ -d "${PWD}/.dev" ] && [ -f "${PWD}/.dev/flake.nix" ]; then
   flake_target="${PWD}/.dev#ci"
 fi
 
-sudo -E -u suse /home/suse/.nix-profile/bin/nix develop "${flake_target}" \
-  --ignore-environment \
-  --extra-experimental-features nix-command \
-  --extra-experimental-features flakes \
-  --keep NIX_SSL_CERT_FILE \
-  --keep SSL_CERT_FILE \
-  --keep CURL_CA_BUNDLE \
-  --keep NIX_ENV_LOADED \
-  --keep TERM \
-  --keep HOME \
-  --keep SSH_AUTH_SOCK \
-  --keep GITHUB_TOKEN \
-  --keep GITHUB_OWNER \
-  --keep AWS_ACCESS_KEY_ID \
-  --keep AWS_SECRET_ACCESS_KEY \
-  --keep AWS_SESSION_TOKEN \
-  --keep AWS_ROLE \
-  --keep AWS_REGION \
-  --keep AWS_DEFAULT_REGION \
-  --keep IDENTIFIER \
-  --keep ZONE \
-  --keep ACME_SERVER_URL \
-  --command bash -e .nix-script.sh
+NIX_ARGS=(
+  "--ignore-environment"
+  "--extra-experimental-features" "nix-command"
+  "--extra-experimental-features" "flakes"
+  "--keep" "NIX_SSL_CERT_FILE"
+  "--keep" "SSL_CERT_FILE"
+  "--keep" "CURL_CA_BUNDLE"
+  "--keep" "NIX_ENV_LOADED"
+  "--keep" "TERM"
+  "--keep" "HOME"
+  "--keep" "SSH_AUTH_SOCK"
+  "--keep" "GITHUB_TOKEN"
+  "--keep" "GITHUB_OWNER"
+  "--keep" "AWS_ACCESS_KEY_ID"
+  "--keep" "AWS_SECRET_ACCESS_KEY"
+  "--keep" "AWS_SESSION_TOKEN"
+  "--keep" "AWS_ROLE"
+  "--keep" "AWS_REGION"
+  "--keep" "AWS_DEFAULT_REGION"
+  "--keep" "IDENTIFIER"
+  "--keep" "ZONE"
+  "--keep" "ACME_SERVER_URL"
+)
+
+if [ -n "${GITHUB_TOKEN:-}" ]; then
+  NIX_ARGS+=("--access-tokens" "github.com=${GITHUB_TOKEN}")
+fi
+
+MAX_ATTEMPTS=5
+ATTEMPT=0
+DELAY=5
+
+while true; do
+  if sudo -E -u suse /home/suse/.nix-profile/bin/nix develop "${flake_target}" "${NIX_ARGS[@]}" --command true; then
+    break
+  else
+    EXIT_CODE=$?
+    ATTEMPT=$((ATTEMPT + 1))
+    if [ "$ATTEMPT" -ge "$MAX_ATTEMPTS" ]; then
+      echo "Error: Nix environment preparation failed after $MAX_ATTEMPTS attempts." >&2
+      exit $EXIT_CODE
+    fi
+    echo "Nix environment preparation failed with exit code $EXIT_CODE. Retrying in $DELAY seconds (Attempt $ATTEMPT/$MAX_ATTEMPTS)..." >&2
+    sleep $DELAY
+    DELAY=$((DELAY * 2))
+  fi
+done
+
+sudo -E -u suse /home/suse/.nix-profile/bin/nix develop "${flake_target}" "${NIX_ARGS[@]}" --command bash -e .nix-script.sh

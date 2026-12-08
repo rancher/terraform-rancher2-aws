@@ -81,7 +81,7 @@ export async function readComments({
 }) {
   let numericPrNumber = prNumber;
   if (typeof prNumber === "string") {
-    const urlMatch = prNumber.match(/\/(?:pull|issues)\/(\d+)/);
+    const urlMatch = prNumber.match(/\/pull\/(\d+)/);
     if (urlMatch) {
       numericPrNumber = parseInt(urlMatch[1], 10);
     } else {
@@ -159,44 +159,40 @@ export async function readComments({
   } catch {
     // If GraphQL query fails, reset collection and fallback to REST review comments
     reviewThreads.length = 0;
-    try {
-      const restReviewComments = octokit.paginate
-        ? await octokit.paginate(octokit.rest.pulls.listReviewComments, {
+    const restReviewComments = octokit.paginate
+      ? await octokit.paginate(octokit.rest.pulls.listReviewComments, {
+          owner,
+          repo,
+          pull_number: numericPrNumber,
+          per_page: 100,
+        })
+      : (
+          await octokit.rest.pulls.listReviewComments({
             owner,
             repo,
             pull_number: numericPrNumber,
             per_page: 100,
           })
-        : (
-            await octokit.rest.pulls.listReviewComments({
-              owner,
-              repo,
-              pull_number: numericPrNumber,
-              per_page: 100,
-            })
-          ).data || [];
+        ).data || [];
 
-      for (const c of restReviewComments) {
-        reviewThreads.push({
-          id: null,
-          isResolved: false,
-          isResolvable: false,
-          comments: {
-            nodes: [
-              {
-                databaseId: c.id,
-                author: { login: c.user?.login || "ghost" },
-                body: c.body,
-                path: c.path,
-                line: c.line || c.original_line,
-                originalLine: c.original_line,
-              },
-            ],
-          },
-        });
-      }
-    } catch {
-      // Ignore if item is a standard issue without pull request review comments
+    for (const c of restReviewComments) {
+      reviewThreads.push({
+        id: null,
+        isResolved: false,
+        isResolvable: false,
+        comments: {
+          nodes: [
+            {
+              databaseId: c.id,
+              author: { login: c.user?.login || "ghost" },
+              body: c.body,
+              path: c.path,
+              line: c.line || c.original_line,
+              originalLine: c.original_line,
+            },
+          ],
+        },
+      });
     }
   }
 
