@@ -10,6 +10,7 @@ import {
   SUPPORTED_TARGETS,
 } from "../scripts/format.js";
 import {
+  discoverLintPrerequisites,
   parseLintArgs,
   runLint,
   SUPPORTED_MODES as LINT_MODES,
@@ -920,6 +921,85 @@ test("code-validation skill - execution integration", async (t) => {
         assert.strictEqual(res.success, true);
         assert.strictEqual(res.code, 0);
         assert.ok(res.stdout.includes("Skipping lint-go: no go.mod found"));
+      } finally {
+        await fs.rm(nonGoDir, { recursive: true, force: true }).catch(() => {});
+      }
+    },
+  );
+
+  await t.test(
+    "discoverLintPrerequisites extracts target prerequisites from make database",
+    async () => {
+      const mockRunner = async (cmd, args) => {
+        if (args[0] === "-pn" && args[1] === "lint") {
+          return {
+            success: true,
+            code: 0,
+            stdout: "lint: lint-go lint-terraform lint-scripts\n",
+            stderr: "",
+          };
+        }
+        return { success: false, code: 1, stdout: "", stderr: "" };
+      };
+      const prereqs = await discoverLintPrerequisites(mockRunner, "/dummy");
+      assert.deepStrictEqual(prereqs, [
+        "lint-go",
+        "lint-terraform",
+        "lint-scripts",
+      ]);
+    },
+  );
+
+  await t.test(
+    "runLint mode all executes custom non-Go targets like lint-terraform",
+    async () => {
+      const executed = [];
+      const mockRunner = async (cmd, args) => {
+        executed.push({ cmd, args });
+        if (args[0] === "lint") {
+          return {
+            success: false,
+            code: 2,
+            stdout: "",
+            stderr:
+              'level=error msg="typechecking error: pattern ./...: directory prefix . does not contain main module"',
+          };
+        }
+        if (args[0] === "-pn" && args[1] === "lint") {
+          return {
+            success: true,
+            code: 0,
+            stdout: "lint: lint-go lint-terraform\n",
+            stderr: "",
+          };
+        }
+        if (args[0] === "-q" && args[1] === "lint-terraform") {
+          return { success: true, code: 1, stdout: "", stderr: "" };
+        }
+        if (args[0] === "lint-terraform") {
+          return {
+            success: true,
+            code: 0,
+            stdout: "terraform lint passed",
+            stderr: "",
+          };
+        }
+        return { success: false, code: 2, stdout: "", stderr: "No rule" };
+      };
+      const nonGoDir = path.join(
+        os.tmpdir(),
+        `non-go-custom-lint-${Date.now()}`,
+      );
+      await fs.mkdir(nonGoDir, { recursive: true });
+      try {
+        const res = await runLint({
+          mode: "all",
+          cwd: nonGoDir,
+          commandRunner: mockRunner,
+        });
+        assert.strictEqual(res.success, true);
+        assert.strictEqual(res.code, 0);
+        assert.ok(executed.some((e) => e.args[0] === "lint-terraform"));
       } finally {
         await fs.rm(nonGoDir, { recursive: true, force: true }).catch(() => {});
       }
