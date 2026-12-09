@@ -1,5 +1,30 @@
 # Changelog
 
+## [4.0.0](https://github.com/rancher/terraform-rancher2-aws/compare/v3.1.5...v4.0.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* remove rpm install and standardize on tarball delivery ([#205](https://github.com/rancher/terraform-rancher2-aws/issues/205))
+
+### Bug Fixes
+
+* add reconciliation hooks to install and bootstrap modules ([#210](https://github.com/rancher/terraform-rancher2-aws/issues/210)) ([903bbd3](https://github.com/rancher/terraform-rancher2-aws/commit/903bbd38c140653dd79eb3b9e01a6d87d1220ded))
+* bump aws-actions/configure-aws-credentials from 6.3.0 to 6.3.2 ([#209](https://github.com/rancher/terraform-rancher2-aws/issues/209)) ([4bdccf0](https://github.com/rancher/terraform-rancher2-aws/commit/4bdccf0408a1acd957cde872c469e13a39aaf6e6))
+* bump rancher-eio/read-vault-secrets from 4c8f4e741954651c502bb7739c46ae1bad26b44d to 282ca339e6cd3a2dd7ad92448b9389de9c88222a ([#208](https://github.com/rancher/terraform-rancher2-aws/issues/208)) ([a98aad2](https://github.com/rancher/terraform-rancher2-aws/commit/a98aad2002a34bee218bc11bbe1942bdd3cd5478))
+* bump rancher-eio/read-vault-secrets from dfae8acd43a9e170fca5f90168da22f814fe4e9a to 4c8f4e741954651c502bb7739c46ae1bad26b44d ([#201](https://github.com/rancher/terraform-rancher2-aws/issues/201)) ([cfa818f](https://github.com/rancher/terraform-rancher2-aws/commit/cfa818f179ca4159a15a59cf6d65c534a4bc1956))
+* format repository and update .gemini tooling ([#211](https://github.com/rancher/terraform-rancher2-aws/issues/211)) ([f363cfe](https://github.com/rancher/terraform-rancher2-aws/commit/f363cfe0632ba7352dc776594ae691622c2c605f))
+* reduce deploy attempts, cap test retries, and use staging acme ([#204](https://github.com/rancher/terraform-rancher2-aws/issues/204)) ([d176309](https://github.com/rancher/terraform-rancher2-aws/commit/d176309118c4bc441cf614b90a1dabddbadc884a))
+* resolve cluster creation timeout and 409 conflict ([#206](https://github.com/rancher/terraform-rancher2-aws/issues/206)) ([d75f3b8](https://github.com/rancher/terraform-rancher2-aws/commit/d75f3b85529e3b57d868309da477811b1c131884))
+* resolve rancher bootstrap deadlock and consolidate ci cleanup ([#212](https://github.com/rancher/terraform-rancher2-aws/issues/212)) ([2a8a845](https://github.com/rancher/terraform-rancher2-aws/commit/2a8a8455975ee5cef3eda2e41f372d8418f1b5b3))
+* retry nix-run with backoff, pass token, and enable test fail-fast ([#214](https://github.com/rancher/terraform-rancher2-aws/issues/214)) ([13b10ba](https://github.com/rancher/terraform-rancher2-aws/commit/13b10babbb7ac92271d9254ab43a1bde1082d88a))
+* update deploy retries, cert timeouts, cleanup, and dev env ([#203](https://github.com/rancher/terraform-rancher2-aws/issues/203)) ([2d9e225](https://github.com/rancher/terraform-rancher2-aws/commit/2d9e2257b6f097347387393a8975f35329c1ac4f))
+
+
+### Code Refactoring
+
+* remove rpm install and standardize on tarball delivery ([#205](https://github.com/rancher/terraform-rancher2-aws/issues/205)) ([d0236f3](https://github.com/rancher/terraform-rancher2-aws/commit/d0236f372782798dcf3574ed8024e1434ec97bf3))
+
 ## [3.1.5](https://github.com/rancher/terraform-rancher2-aws/compare/v3.1.4...v3.1.5) (2026-09-22)
 
 ### Bug Fixes
