@@ -1,7 +1,12 @@
 #!/usr/bin/env node
-import { Buffer } from 'node:buffer';
-import { getCurrentBranch, getOctokit, getRepoDetails } from './auth.js';
-import { findFailedRuns } from './find_failed_runs.js';
+import { Buffer } from "node:buffer";
+import { getCurrentBranch, getOctokit, getRepoDetails } from "./auth.js";
+import { findFailedRuns } from "./find_failed_runs.js";
+
+const ANSI_REGEX = new RegExp(
+  String.fromCharCode(27) + "\\[[0-9;]*[a-zA-Z]",
+  "g",
+);
 
 /**
  * Strips ANSI escape codes from terminal output.
@@ -9,7 +14,7 @@ import { findFailedRuns } from './find_failed_runs.js';
  * @returns {string}
  */
 export function stripAnsi(str) {
-  return str ? str.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '') : '';
+  return str ? str.replace(ANSI_REGEX, "") : "";
 }
 
 /**
@@ -50,36 +55,44 @@ export async function getFailedLog({ octokit, owner, repo, runId }) {
 
   for (const job of jobs) {
     const isFailed =
-      job.conclusion === 'failure' ||
-      job.conclusion === 'timed_out' ||
-      job.conclusion === 'startup_failure' ||
-      job.status === 'in_progress';
+      job.conclusion === "failure" ||
+      job.conclusion === "timed_out" ||
+      job.conclusion === "startup_failure" ||
+      job.status === "in_progress";
     if (isFailed) {
-      let logText = '';
+      let logText = "";
       try {
-        const logRes = await octokit.rest.actions.downloadJobLogsForWorkflowRun({
-          owner,
-          repo,
-          job_id: job.id,
-        });
+        const logRes = await octokit.rest.actions.downloadJobLogsForWorkflowRun(
+          {
+            owner,
+            repo,
+            job_id: job.id,
+          },
+        );
         if (Buffer.isBuffer(logRes.data)) {
-          logText = logRes.data.toString('utf8');
-        } else if (logRes.data instanceof ArrayBuffer || ArrayBuffer.isView(logRes.data)) {
-          logText = Buffer.from(logRes.data).toString('utf8');
+          logText = logRes.data.toString("utf8");
+        } else if (
+          logRes.data instanceof ArrayBuffer ||
+          ArrayBuffer.isView(logRes.data)
+        ) {
+          logText = Buffer.from(logRes.data).toString("utf8");
         } else {
-          logText = typeof logRes.data === 'string' ? logRes.data : String(logRes.data);
+          logText =
+            typeof logRes.data === "string" ? logRes.data : String(logRes.data);
         }
       } catch {
         // Logs might not be available
       }
 
-      const lines = logText.split('\n');
+      const lines = logText.split("\n");
       const errorLines = lines
         .map((l) => stripAnsi(l).trim())
         .filter((l) => l.length > 0 && failureRegex.test(l))
         .slice(-30); // Last 30 error lines
 
-      const nonEmpties = lines.map((l) => stripAnsi(l).trim()).filter((l) => l.length > 0);
+      const nonEmpties = lines
+        .map((l) => stripAnsi(l).trim())
+        .filter((l) => l.length > 0);
       const tailLines = nonEmpties.slice(-15);
 
       failedJobs.push({
@@ -109,23 +122,33 @@ export function parseFailedLogArgs(args = []) {
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if ((a === '-b' || a === '--branch') && i + 1 < args.length) {
+    if ((a === "-b" || a === "--branch") && i + 1 < args.length) {
       targetBranch = args[++i];
-    } else if (a.startsWith('-b=') || a.startsWith('--branch=')) {
-      targetBranch = a.slice(a.indexOf('=') + 1);
-    } else if ((a === '-r' || a === '--run' || a === '--run-id') && i + 1 < args.length) {
-      const parsed = parseInt(args[++i].replace(/^#/, ''), 10);
+    } else if (a.startsWith("-b=") || a.startsWith("--branch=")) {
+      targetBranch = a.slice(a.indexOf("=") + 1);
+    } else if (
+      (a === "-r" || a === "--run" || a === "--run-id") &&
+      i + 1 < args.length
+    ) {
+      const parsed = parseInt(args[++i].replace(/^#/, ""), 10);
       if (!isNaN(parsed)) {
         runId = parsed;
       }
-    } else if (a.startsWith('-r=') || a.startsWith('--run=') || a.startsWith('--run-id=')) {
-      const parsed = parseInt(a.slice(a.indexOf('=') + 1).replace(/^#/, ''), 10);
+    } else if (
+      a.startsWith("-r=") ||
+      a.startsWith("--run=") ||
+      a.startsWith("--run-id=")
+    ) {
+      const parsed = parseInt(
+        a.slice(a.indexOf("=") + 1).replace(/^#/, ""),
+        10,
+      );
       if (!isNaN(parsed)) {
         runId = parsed;
       }
     } else if (/^#?\d+$/.test(a)) {
-      runId = parseInt(a.replace(/^#/, ''), 10);
-    } else if (a !== 'current' && !a.startsWith('-')) {
+      runId = parseInt(a.replace(/^#/, ""), 10);
+    } else if (a !== "current" && !a.startsWith("-")) {
       targetBranch = a;
     }
   }
@@ -157,7 +180,7 @@ Environment Variables:
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.includes('-h') || args.includes('--help')) {
+  if (args.includes("-h") || args.includes("--help")) {
     printHelp();
     process.exit(0);
   }
@@ -169,57 +192,81 @@ async function main() {
 
   if (!runId || isNaN(runId)) {
     let branch = targetBranch;
-    if (!branch || branch === 'current') {
+    if (!branch || branch === "current") {
       branch = await getCurrentBranch();
-    } else if (branch === 'all') {
+    } else if (branch === "all") {
       branch = undefined;
     }
-    console.log(`Finding latest failed run for branch '${branch || 'all'}'...`);
-    const failedRuns = await findFailedRuns({ octokit, owner, repo, branch, limit: 1 });
+    console.log(`Finding latest failed run for branch '${branch || "all"}'...`);
+    const failedRuns = await findFailedRuns({
+      octokit,
+      owner,
+      repo,
+      branch,
+      limit: 1,
+    });
     if (failedRuns.length === 0) {
-      console.log('No failed workflow runs found.');
+      console.log("No failed workflow runs found.");
       return;
     }
     runId = failedRuns[0].id;
   }
 
   console.log(`==================================================`);
-  console.log(`Inspecting failed workflow run #${runId} in ${owner}/${repo}...`);
+  console.log(
+    `Inspecting failed workflow run #${runId} in ${owner}/${repo}...`,
+  );
   console.log(`==================================================\n`);
 
   try {
-    const { run, failedJobs } = await getFailedLog({ octokit, owner, repo, runId });
+    const { run, failedJobs } = await getFailedLog({
+      octokit,
+      owner,
+      repo,
+      runId,
+    });
     console.log(`Workflow:   ${run.name} (${run.event})`);
     console.log(`Status:     ${run.status} / ${run.conclusion}`);
-    console.log(`Branch:     ${run.head_branch} (Commit: ${run.head_sha?.slice(0, 7)})`);
+    console.log(
+      `Branch:     ${run.head_branch} (Commit: ${run.head_sha?.slice(0, 7)})`,
+    );
     console.log(`URL:        ${run.html_url}`);
 
     if (failedJobs.length === 0) {
-      console.log('\nNo specific failed jobs found or logs are still pending.');
+      console.log("\nNo specific failed jobs found or logs are still pending.");
       return;
     }
 
-    console.log(`\n=== Failed Job Log Analysis (${failedJobs.length} job(s)) ===`);
+    console.log(
+      `\n=== Failed Job Log Analysis (${failedJobs.length} job(s)) ===`,
+    );
     for (const item of failedJobs) {
       console.log(`\n❌ Job: ${item.job.name} (ID: ${item.job.id})`);
       const failedSteps =
         item.job.steps?.filter(
-          (s) => s.conclusion === 'failure' || s.conclusion === 'timed_out' || s.conclusion === 'startup_failure',
+          (s) =>
+            s.conclusion === "failure" ||
+            s.conclusion === "timed_out" ||
+            s.conclusion === "startup_failure",
         ) || [];
       for (const step of failedSteps) {
-        console.log(`   Failed Step: ${step.name} (Step #${step.number}, conclusion: ${step.conclusion})`);
+        console.log(
+          `   Failed Step: ${step.name} (Step #${step.number}, conclusion: ${step.conclusion})`,
+        );
       }
       if (item.errorLines.length === 0) {
         if (item.tailLines && item.tailLines.length > 0) {
-          console.log('   Recent job output lines before exit:');
+          console.log("   Recent job output lines before exit:");
           for (const line of item.tailLines) {
             console.log(`   > ${line}`);
           }
         } else {
-          console.log('   (No explicit error lines matched, check full logs via download_logs.js)');
+          console.log(
+            "   (No explicit error lines matched, check full logs via download_logs.js)",
+          );
         }
       } else {
-        console.log('   Relevant failure log lines:');
+        console.log("   Relevant failure log lines:");
         for (const line of item.errorLines) {
           console.log(`   > ${line}`);
         }
@@ -231,6 +278,9 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ''))) {
+if (
+  process.argv[1] &&
+  import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ""))
+) {
   main();
 }

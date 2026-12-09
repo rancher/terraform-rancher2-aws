@@ -1,5 +1,13 @@
 export default [
   {
+    ignores: [
+      ".gemini/.gemini/**",
+      ".gemini/tmp/**",
+      "node_modules/**",
+      ".gemini/node_modules/**",
+    ],
+  },
+  {
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "module",
@@ -10,7 +18,7 @@ export default [
     },
   },
   {
-    files: [".gemini/**/*.js"],
+    files: [".gemini/**/*.js", "gemini-dir-update.js"],
     rules: {
       // Local agent platform, orchestrator, skills, and hooks run in terminal and report via console
       "no-console": "off",

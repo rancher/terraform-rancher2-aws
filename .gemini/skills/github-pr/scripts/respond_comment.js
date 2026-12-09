@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { getOctokit, getRepoDetails } from './auth.js';
-import { findPR } from './find_pr.js';
-import { replyComment } from './reply-comment.js';
+import { getOctokit, getRepoDetails } from "./auth.js";
+import { findPR } from "./find_pr.js";
+import { replyComment } from "./reply-comment.js";
 
 /**
  * Adds a general comment or replies to an inline comment on a pull request.
@@ -14,12 +14,23 @@ import { replyComment } from './reply-comment.js';
  * @param {string} params.body
  * @returns {Promise<object>}
  */
-export async function respondComment({ octokit, owner, repo, prNumber, commentId, body }) {
+export async function respondComment({
+  octokit,
+  owner,
+  repo,
+  prNumber,
+  commentId,
+  body,
+}) {
   if (!body || !body.trim()) {
-    throw new Error('Comment body cannot be empty.');
+    throw new Error("Comment body cannot be empty.");
   }
 
-  const isGeneral = !commentId || commentId === 'general' || commentId === '0' || commentId === 0;
+  const isGeneral =
+    !commentId ||
+    commentId === "general" ||
+    commentId === "0" ||
+    commentId === 0;
 
   if (isGeneral) {
     const { data } = await octokit.rest.issues.createComment({
@@ -28,7 +39,7 @@ export async function respondComment({ octokit, owner, repo, prNumber, commentId
       issue_number: prNumber,
       body,
     });
-    return { type: 'general_comment', data };
+    return { type: "general_comment", data };
   }
 
   return replyComment({
@@ -36,7 +47,10 @@ export async function respondComment({ octokit, owner, repo, prNumber, commentId
     owner,
     repo,
     prNumber,
-    commentId: typeof commentId === 'string' && commentId.startsWith('PRRT_') ? commentId : parseInt(commentId, 10),
+    commentId:
+      typeof commentId === "string" && commentId.startsWith("PRRT_")
+        ? commentId
+        : parseInt(commentId, 10),
     body,
   });
 }
@@ -57,58 +71,65 @@ export function parseRespondArgs(args) {
     return {};
   }
 
-  const isUrl = (v) => /\/pull\/(\d+)/.test(String(v || ''));
-  const isNum = (v) => /^#?\d+$/.test(String(v || '').trim()) || isUrl(v);
+  const isUrl = (v) => /\/pull\/(\d+)/.test(String(v || ""));
+  const isNum = (v) => /^#?\d+$/.test(String(v || "").trim()) || isUrl(v);
   const toNum = (v) => {
     const s = String(v).trim();
     const urlMatch = s.match(/\/pull\/(\d+)/);
     if (urlMatch) {
       return parseInt(urlMatch[1], 10);
     }
-    return parseInt(s.replace(/^#/, ''), 10);
+    return parseInt(s.replace(/^#/, ""), 10);
   };
-  const isRef = (v) => isNum(v) || String(v || '').startsWith('PRRT_');
-  const toRef = (v) => (String(v || '').startsWith('PRRT_') ? String(v).trim() : toNum(v));
+  const isRef = (v) => isNum(v) || String(v || "").startsWith("PRRT_");
+  const toRef = (v) =>
+    String(v || "").startsWith("PRRT_") ? String(v).trim() : toNum(v);
 
-  let prTarget = 'current';
-  let commentId = 'general';
+  let prTarget = "current";
+  let commentId = "general";
   let bodyTokens;
 
   let cleanArgs = [...args];
   let explicitBody = null;
-  const mIndex = cleanArgs.findIndex((a) => a === '-m' || a === '--body');
+  const mIndex = cleanArgs.findIndex((a) => a === "-m" || a === "--body");
   if (mIndex !== -1 && mIndex + 1 < cleanArgs.length) {
-    explicitBody = cleanArgs.slice(mIndex + 1).join(' ');
+    explicitBody = cleanArgs.slice(mIndex + 1).join(" ");
     cleanArgs = cleanArgs.slice(0, mIndex);
   }
 
   if (cleanArgs.length === 0) {
-    return { prTarget, commentId, body: explicitBody || '' };
+    return { prTarget, commentId, body: explicitBody || "" };
   }
 
   const first = cleanArgs[0];
 
-  if (first === 'general' || first === '0') {
-    commentId = 'general';
+  if (first === "general" || first === "0") {
+    commentId = "general";
     bodyTokens = cleanArgs.slice(1);
-  } else if (String(first || '').startsWith('PRRT_')) {
+  } else if (String(first || "").startsWith("PRRT_")) {
     commentId = String(first).trim();
     bodyTokens = cleanArgs.slice(1);
-  } else if (first === 'current') {
-    prTarget = 'current';
-    if (cleanArgs.length >= 2 && (cleanArgs[1] === 'general' || isRef(cleanArgs[1]))) {
-      commentId = isRef(cleanArgs[1]) ? toRef(cleanArgs[1]) : 'general';
+  } else if (first === "current") {
+    prTarget = "current";
+    if (
+      cleanArgs.length >= 2 &&
+      (cleanArgs[1] === "general" || isRef(cleanArgs[1]))
+    ) {
+      commentId = isRef(cleanArgs[1]) ? toRef(cleanArgs[1]) : "general";
       bodyTokens = cleanArgs.slice(2);
     } else {
-      commentId = 'general';
+      commentId = "general";
       bodyTokens = cleanArgs.slice(1);
     }
   } else if (isNum(first)) {
-    if (cleanArgs.length >= 2 && (cleanArgs[1] === 'general' || isRef(cleanArgs[1]))) {
+    if (
+      cleanArgs.length >= 2 &&
+      (cleanArgs[1] === "general" || isRef(cleanArgs[1]))
+    ) {
       const second = cleanArgs[1];
       if (isUrl(first) && !isUrl(second)) {
         prTarget = String(toNum(first));
-        commentId = isRef(second) ? toRef(second) : 'general';
+        commentId = isRef(second) ? toRef(second) : "general";
       } else if (isUrl(second) && !isUrl(first)) {
         prTarget = String(toNum(second));
         commentId = toNum(first);
@@ -117,27 +138,30 @@ export function parseRespondArgs(args) {
         commentId = toNum(first);
       } else {
         prTarget = isUrl(first) ? String(toNum(first)) : first;
-        commentId = isRef(second) ? toRef(second) : 'general';
+        commentId = isRef(second) ? toRef(second) : "general";
       }
       bodyTokens = cleanArgs.slice(2);
     } else {
       prTarget = isUrl(first) ? String(toNum(first)) : first;
-      commentId = 'general';
+      commentId = "general";
       bodyTokens = cleanArgs.slice(1);
     }
   } else {
-    if (cleanArgs.length >= 2 && (cleanArgs[1] === 'general' || isRef(cleanArgs[1]))) {
+    if (
+      cleanArgs.length >= 2 &&
+      (cleanArgs[1] === "general" || isRef(cleanArgs[1]))
+    ) {
       prTarget = first;
-      commentId = isRef(cleanArgs[1]) ? toRef(cleanArgs[1]) : 'general';
+      commentId = isRef(cleanArgs[1]) ? toRef(cleanArgs[1]) : "general";
       bodyTokens = cleanArgs.slice(2);
     } else {
-      prTarget = 'current';
-      commentId = 'general';
+      prTarget = "current";
+      commentId = "general";
       bodyTokens = cleanArgs;
     }
   }
 
-  const body = (explicitBody || bodyTokens.join(' ')).trim();
+  const body = (explicitBody || bodyTokens.join(" ")).trim();
   return { prTarget, commentId, body };
 }
 
@@ -165,7 +189,7 @@ Environment Variables:
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.includes('-h') || args.includes('--help')) {
+  if (args.includes("-h") || args.includes("--help")) {
     printHelp();
     process.exit(0);
   }
@@ -173,7 +197,9 @@ async function main() {
   const { prTarget, commentId, body } = parseRespondArgs(args);
 
   if (!body) {
-    console.error('Usage: respond_comment.js [pr_number_or_current] [comment_id_or_general] "body"');
+    console.error(
+      'Usage: respond_comment.js [pr_number_or_current] [comment_id_or_general] "body"',
+    );
     process.exit(1);
   }
 
@@ -186,11 +212,11 @@ async function main() {
       octokit,
       owner,
       repo,
-      target: prTarget === 'current' ? undefined : prTarget,
+      target: prTarget === "current" ? undefined : prTarget,
     });
     prNumber = pr.number;
   } catch (err) {
-    if (!String(commentId).startsWith('PRRT_')) {
+    if (!String(commentId).startsWith("PRRT_")) {
       console.error(`❌ Error: ${err.message}`);
       process.exit(1);
     }
@@ -205,7 +231,9 @@ async function main() {
       commentId,
       body,
     });
-    const targetDesc = prNumber ? `on PR #${prNumber}` : `to thread ${commentId}`;
+    const targetDesc = prNumber
+      ? `on PR #${prNumber}`
+      : `to thread ${commentId}`;
     console.log(`✅ Successfully responded ${targetDesc} (${result.type}).`);
   } catch (err) {
     console.error(`❌ Error responding to PR comment: ${err.message}`);
@@ -213,6 +241,9 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ''))) {
+if (
+  process.argv[1] &&
+  import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ""))
+) {
   main();
 }

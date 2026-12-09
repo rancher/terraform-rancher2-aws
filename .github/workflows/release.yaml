@@ -3,7 +3,7 @@ name: release
 on:
   push:
     branches:
-    - main
+      - main
 
 env:
   AWS_REGION: us-west-2
@@ -16,20 +16,20 @@ env:
   # These are organized in groups equal to the max parallel to spread out the average AWS API load
   TESTS: >-
     [
+      "TestProdBasic",
       "TestDevBasic",
       "TestThreeBasic",
       "TestDownstreamBasic",
       "TestOneBasic",
       "TestDownstreamSplitrole",
-      "TestThreeState",
-      "TestProdBasic"
+      "TestThreeState"
     ]
 
 permissions: {}
 
 jobs:
   release:
-    name: 'Release'
+    name: "Release"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -72,7 +72,7 @@ jobs:
             await script.default({ github, context, core, process });
 
   lint:
-    name: 'Lint'
+    name: "Lint"
     needs:
       - release
     if: needs.release.outputs.release_pr
@@ -95,14 +95,14 @@ jobs:
         run: bash .github/workflows/scripts/nix-run.sh "./run_tests.sh --lint-only"
 
   test:
-    name: 'Test - ${{ matrix.test }}'
+    name: "Test - ${{ matrix.test }}"
     needs:
       - release
       - lint
     if: needs.release.outputs.release_pr
     runs-on: ubuntu-latest
     strategy:
-      fail-fast: false
+      fail-fast: true
       max-parallel: ${{ fromJson(needs.release.outputs.max-parallel-tests) }}
       matrix:
         include: ${{ fromJson(needs.release.outputs.tests) }}
@@ -142,16 +142,11 @@ jobs:
         run: bash .github/workflows/scripts/nix-run.sh "bash .github/workflows/scripts/run-tests.sh -t ${{ matrix.test }}"
 
   cleanup:
-    name: 'Cleanup - ${{ matrix.test }}'
+    name: "Cleanup"
     needs:
       - release
       - test
     if: always() && needs.release.outputs.release_pr && needs.test.result != 'skipped'
-    strategy:
-      fail-fast: false
-      max-parallel: ${{ fromJson(needs.release.outputs.max-parallel-tests) }}
-      matrix:
-        include: ${{ fromJson(needs.release.outputs.tests) }}
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/rancher/ci-image/nix:20260603-18
@@ -173,7 +168,7 @@ jobs:
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{env.AWS_ROLE}}
-          role-session-name: ${{github.run_id}}-${{ matrix.id }}-cleanup
+          role-session-name: ${{github.run_id}}-cleanup
           aws-region: ${{env.AWS_REGION}}
           role-duration-seconds: 3600 # 1 hour
           output-credentials: true
@@ -183,11 +178,11 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ steps.aws-creds.outputs.aws-access-key-id }}
           AWS_SECRET_ACCESS_KEY: ${{ steps.aws-creds.outputs.aws-secret-access-key }}
           AWS_SESSION_TOKEN: ${{ steps.aws-creds.outputs.aws-session-token }}
-          IDENTIFIER: ${{github.run_id}}-${{ matrix.id }}
+          IDENTIFIER: ${{github.run_id}}
         run: bash .github/workflows/scripts/nix-run.sh "bash .github/workflows/scripts/cleanup-tests.sh"
 
   report:
-    name: 'Report'
+    name: "Report"
     needs:
       - release
       - test

@@ -18,8 +18,9 @@ module "bootstrap" {
     "outputs.tf"   = join("/", [local.bootstrap_path, "outputs.tf"]),
     "variables.tf" = join("/", [local.bootstrap_path, "variables.tf"]),
     "versions.tf"  = join("/", [local.bootstrap_path, "versions.tf"]),
+    "reconcile.sh" = "${path.module}/reconcile.sh",
   }
-  attempts     = 5
+  attempts     = 2
   interval     = 60
   skip_destroy = true # this is a one way operation, un-bootstrap not supported
   # if any of these change, redeploy/update

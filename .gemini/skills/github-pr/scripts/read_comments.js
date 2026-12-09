@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { getOctokit, getRepoDetails } from './auth.js';
-import { findPR } from './find_pr.js';
+import { getOctokit, getRepoDetails } from "./auth.js";
+import { findPR } from "./find_pr.js";
 
 const REVIEW_THREADS_QUERY = `
 query($owner: String!, $repo: String!, $prNumber: Int!, $threadCursor: String) {
@@ -72,26 +72,35 @@ query($threadId: ID!, $commentCursor: String) {
  * @param {boolean} [params.unresolvedOnly=false]
  * @returns {Promise<{conversationComments: Array, reviewThreads: Array}>}
  */
-export async function readComments({ octokit, owner, repo, prNumber, unresolvedOnly = false }) {
+export async function readComments({
+  octokit,
+  owner,
+  repo,
+  prNumber,
+  unresolvedOnly = false,
+}) {
   let numericPrNumber = prNumber;
-  if (typeof prNumber === 'string') {
+  if (typeof prNumber === "string") {
     const urlMatch = prNumber.match(/\/pull\/(\d+)/);
     if (urlMatch) {
       numericPrNumber = parseInt(urlMatch[1], 10);
     } else {
-      numericPrNumber = parseInt(prNumber.replace(/^#/, ''), 10);
+      numericPrNumber = parseInt(prNumber.replace(/^#/, ""), 10);
     }
   }
 
   // 1. Fetch conversation comments (paginated)
   let conversationComments = [];
   if (octokit.paginate && octokit.rest?.issues?.listComments) {
-    conversationComments = await octokit.paginate(octokit.rest.issues.listComments, {
-      owner,
-      repo,
-      issue_number: numericPrNumber,
-      per_page: 100,
-    });
+    conversationComments = await octokit.paginate(
+      octokit.rest.issues.listComments,
+      {
+        owner,
+        repo,
+        issue_number: numericPrNumber,
+        per_page: 100,
+      },
+    );
   } else if (octokit.rest?.issues?.listComments) {
     const res = await octokit.rest.issues.listComments({
       owner,
@@ -134,7 +143,8 @@ export async function readComments({ octokit, owner, repo, prNumber, unresolvedO
           if (moreComments.length > 0) {
             thread.comments.nodes.push(...moreComments);
           }
-          hasNextCommentPage = commentConnection?.pageInfo?.hasNextPage || false;
+          hasNextCommentPage =
+            commentConnection?.pageInfo?.hasNextPage || false;
           commentCursor = commentConnection?.pageInfo?.endCursor;
         }
 
@@ -174,7 +184,7 @@ export async function readComments({ octokit, owner, repo, prNumber, unresolvedO
           nodes: [
             {
               databaseId: c.id,
-              author: { login: c.user?.login || 'ghost' },
+              author: { login: c.user?.login || "ghost" },
               body: c.body,
               path: c.path,
               line: c.line || c.original_line,
@@ -186,7 +196,9 @@ export async function readComments({ octokit, owner, repo, prNumber, unresolvedO
     }
   }
 
-  const filteredThreads = unresolvedOnly ? reviewThreads.filter((t) => !t.isResolved) : reviewThreads;
+  const filteredThreads = unresolvedOnly
+    ? reviewThreads.filter((t) => !t.isResolved)
+    : reviewThreads;
   return { conversationComments, reviewThreads: filteredThreads };
 }
 
@@ -209,14 +221,14 @@ Environment Variables:
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.includes('-h') || args.includes('--help')) {
+  if (args.includes("-h") || args.includes("--help")) {
     printHelp();
     process.exit(0);
   }
 
-  const unresolvedOnly = args.includes('--unresolved');
-  const jsonOutput = args.includes('--json');
-  const targetArgs = args.filter((a) => !a.startsWith('-'));
+  const unresolvedOnly = args.includes("--unresolved");
+  const jsonOutput = args.includes("--json");
+  const targetArgs = args.filter((a) => !a.startsWith("-"));
   const argTarget = targetArgs[0];
 
   const { owner, repo } = await getRepoDetails();
@@ -224,7 +236,7 @@ async function main() {
 
   let prNumber;
   try {
-    const target = argTarget ? argTarget.replace(/^#/, '') : undefined;
+    const target = argTarget ? argTarget.replace(/^#/, "") : undefined;
     const pr = await findPR({
       octokit,
       owner,
@@ -233,8 +245,10 @@ async function main() {
     });
     prNumber = pr.number;
   } catch (err) {
-    const targetDesc = argTarget ? `'${argTarget}'` : 'for current branch';
-    console.error(`❌ Error finding PR ${targetDesc} in repository ${owner}/${repo}: ${err.message}`);
+    const targetDesc = argTarget ? `'${argTarget}'` : "for current branch";
+    console.error(
+      `❌ Error finding PR ${targetDesc} in repository ${owner}/${repo}: ${err.message}`,
+    );
     if (err.status === 404) {
       console.error(
         `💡 Tip: Verify that PR ${targetDesc} exists in ${owner}/${repo}. ` +
@@ -254,46 +268,67 @@ async function main() {
     });
 
     if (jsonOutput) {
-      console.log(JSON.stringify({ prNumber, conversationComments, reviewThreads }, null, 2));
+      console.log(
+        JSON.stringify(
+          { prNumber, conversationComments, reviewThreads },
+          null,
+          2,
+        ),
+      );
       return;
     }
 
     console.log(`=== Comments for PR #${prNumber} in ${owner}/${repo} ===\n`);
 
-    console.log(`--- Conversation Comments (${conversationComments.length}) ---`);
+    console.log(
+      `--- Conversation Comments (${conversationComments.length}) ---`,
+    );
     if (conversationComments.length === 0) {
-      console.log('No general conversation comments found.');
+      console.log("No general conversation comments found.");
     } else {
       for (const comment of conversationComments) {
-        console.log(`\n[Comment #${comment.id}] @${comment.user?.login || 'ghost'}:`);
+        console.log(
+          `\n[Comment #${comment.id}] @${comment.user?.login || "ghost"}:`,
+        );
         console.log(comment.body);
       }
     }
 
-    console.log(`\n--- Review Comment Threads (${reviewThreads.length}${unresolvedOnly ? ' unresolved' : ''}) ---`);
+    console.log(
+      `\n--- Review Comment Threads (${reviewThreads.length}${unresolvedOnly ? " unresolved" : ""}) ---`,
+    );
     if (reviewThreads.length === 0) {
-      console.log('No review threads found.');
+      console.log("No review threads found.");
     } else {
       for (const thread of reviewThreads) {
         if (thread.id) {
-          const status = thread.isResolved ? 'RESOLVED' : 'UNRESOLVED';
+          const status = thread.isResolved ? "RESOLVED" : "UNRESOLVED";
           console.log(`\n[Thread ID: ${thread.id}] Status: ${status}`);
         } else {
-          console.log('\n[Review Comment (REST Fallback - Not resolvable via GraphQL)]');
+          console.log(
+            "\n[Review Comment (REST Fallback - Not resolvable via GraphQL)]",
+          );
         }
         for (const c of thread.comments.nodes || []) {
-          const lineNum = c.line || c.originalLine || '?';
-          console.log(`  Comment #${c.databaseId} by @${c.author?.login || 'ghost'} on ${c.path}:${lineNum}:`);
-          console.log(`    ${c.body.replace(/\n/g, '\n    ')}`);
+          const lineNum = c.line || c.originalLine || "?";
+          console.log(
+            `  Comment #${c.databaseId} by @${c.author?.login || "ghost"} on ${c.path}:${lineNum}:`,
+          );
+          console.log(`    ${c.body.replace(/\n/g, "\n    ")}`);
         }
       }
     }
   } catch (err) {
-    console.error(`❌ Error fetching comments for PR #${prNumber} in repository ${owner}/${repo}: ${err.message}`);
+    console.error(
+      `❌ Error fetching comments for PR #${prNumber} in repository ${owner}/${repo}: ${err.message}`,
+    );
     process.exit(1);
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ''))) {
+if (
+  process.argv[1] &&
+  import.meta.url.endsWith(process.argv[1].replace(/^.*\//, ""))
+) {
   main();
 }

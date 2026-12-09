@@ -1,9 +1,16 @@
 #!/usr/bin/env node
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { getRepoRoot, runCommand } from './utils.js';
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { fileExists, getRepoRoot, runCommand } from "./utils.js";
 
-export const SUPPORTED_TARGETS = ['all', 'go', 'gofmt', 'prettier', 'shfmt', 'golangci-lint'];
+export const SUPPORTED_TARGETS = [
+  "all",
+  "go",
+  "gofmt",
+  "prettier",
+  "shfmt",
+  "golangci-lint",
+];
 
 /**
  * Prints help and usage information for format.js.
@@ -34,7 +41,7 @@ Options:
  * @returns {{help?: boolean, target?: string, check?: boolean, error?: string}}
  */
 export function parseFormatArgs(rawArgs = []) {
-  if (rawArgs.includes('-h') || rawArgs.includes('--help')) {
+  if (rawArgs.includes("-h") || rawArgs.includes("--help")) {
     return { help: true };
   }
 
@@ -43,19 +50,19 @@ export function parseFormatArgs(rawArgs = []) {
 
   for (let i = 0; i < rawArgs.length; i++) {
     const arg = rawArgs[i];
-    if (arg === '-c' || arg === '--check') {
+    if (arg === "-c" || arg === "--check") {
       check = true;
-    } else if (arg === '-t' || arg === '--target') {
-      if (i + 1 < rawArgs.length && !rawArgs[i + 1].startsWith('-')) {
+    } else if (arg === "-t" || arg === "--target") {
+      if (i + 1 < rawArgs.length && !rawArgs[i + 1].startsWith("-")) {
         target = rawArgs[++i];
       } else {
-        return { error: 'Option --target requires a value.' };
+        return { error: "Option --target requires a value." };
       }
-    } else if (arg.startsWith('--target=')) {
-      target = arg.slice('--target='.length);
-    } else if (arg.startsWith('-')) {
+    } else if (arg.startsWith("--target=")) {
+      target = arg.slice("--target=".length);
+    } else if (arg.startsWith("-")) {
       return { error: `Unknown option: '${arg}'` };
-    } else if (!arg.startsWith('-')) {
+    } else if (!arg.startsWith("-")) {
       if (target === null) {
         target = arg;
       } else {
@@ -64,11 +71,11 @@ export function parseFormatArgs(rawArgs = []) {
     }
   }
 
-  target = target || 'all';
+  target = target || "all";
 
   if (!SUPPORTED_TARGETS.includes(target)) {
     return {
-      error: `Unknown format target: '${target}'. Supported targets: ${SUPPORTED_TARGETS.join(', ')}`,
+      error: `Unknown format target: '${target}'. Supported targets: ${SUPPORTED_TARGETS.join(", ")}`,
     };
   }
 
@@ -87,17 +94,24 @@ export function parseFormatArgs(rawArgs = []) {
  * @returns {Promise<{success: boolean, code: number, results: Array<{target: string, success: boolean, code: number}>, target: string, check: boolean}>}
  */
 export async function runFormat({
-  target = 'all',
+  target = "all",
   check = false,
   cwd = null,
-  stdio = 'inherit',
+  stdio = "inherit",
   commandRunner = runCommand,
 } = {}) {
-  if (target !== 'all' && !SUPPORTED_TARGETS.includes(target)) {
+  if (target !== "all" && !SUPPORTED_TARGETS.includes(target)) {
     return {
       success: false,
       code: 1,
-      results: [{ target, success: false, code: 1, stderr: `Unsupported target: ${target}` }],
+      results: [
+        {
+          target,
+          success: false,
+          code: 1,
+          stderr: `Unsupported target: ${target}`,
+        },
+      ],
       target,
       check,
     };
@@ -105,44 +119,73 @@ export async function runFormat({
 
   const repoRoot = await getRepoRoot();
   const workingDir = cwd || repoRoot;
+  const hasGo = await fileExists(path.join(workingDir, "go.mod"));
 
-  const normalized = target === 'gofmt' ? 'go' : target;
-  const toolsToRun = normalized === 'all' ? ['go', 'prettier', 'shfmt', 'golangci-lint'] : [normalized];
+  const normalized = target === "gofmt" ? "go" : target;
+  const toolsToRun =
+    normalized === "all"
+      ? ["go", "prettier", "shfmt", "golangci-lint"]
+      : [normalized];
 
   const results = [];
   let overallSuccess = true;
 
   for (const tool of toolsToRun) {
+    if ((tool === "go" || tool === "golangci-lint") && !hasGo) {
+      results.push({
+        target: tool,
+        success: true,
+        code: 0,
+        stdout: `Skipping ${tool}: no go.mod found in '${workingDir}'`,
+        stderr: "",
+      });
+      continue;
+    }
+
     let res;
-    if (tool === 'go') {
+    if (tool === "go") {
       if (check) {
-        res = await commandRunner('gofmt', ['-l', '.'], { cwd: workingDir, stdio: 'pipe' });
+        res = await commandRunner("gofmt", ["-l", "."], {
+          cwd: workingDir,
+          stdio: "pipe",
+        });
         if (res.success && res.stdout.trim().length > 0) {
           res.success = false;
           res.code = 1;
         }
-        if (stdio === 'inherit') {
-          const out = res.stdout ? res.stdout.trim() : '';
+        if (stdio === "inherit") {
+          const out = res.stdout ? res.stdout.trim() : "";
           if (out) {
             console.log(out);
           }
-          const err = res.stderr ? res.stderr.trim() : '';
+          const err = res.stderr ? res.stderr.trim() : "";
           if (err) {
             console.error(err);
           }
         }
       } else {
-        res = await commandRunner('gofmt', ['-s', '-w', '-e', '.'], { cwd: workingDir, stdio });
+        res = await commandRunner("gofmt", ["-s", "-w", "-e", "."], {
+          cwd: workingDir,
+          stdio,
+        });
       }
-    } else if (tool === 'prettier') {
-      const prettierArgs = check ? ['--check', '.'] : ['--write', '.'];
-      res = await commandRunner('prettier', prettierArgs, { cwd: workingDir, stdio });
-    } else if (tool === 'shfmt') {
-      const shfmtArgs = check ? ['-i', '2', '-ci', '-bn', '-d', '.'] : ['-i', '2', '-ci', '-bn', '-w', '.'];
-      res = await commandRunner('shfmt', shfmtArgs, { cwd: workingDir, stdio });
-    } else if (tool === 'golangci-lint') {
-      const lintArgs = check ? ['run'] : ['run', '--fix'];
-      res = await commandRunner('golangci-lint', lintArgs, { cwd: workingDir, stdio });
+    } else if (tool === "prettier") {
+      const prettierArgs = check ? ["--check", "."] : ["--write", "."];
+      res = await commandRunner("prettier", prettierArgs, {
+        cwd: workingDir,
+        stdio,
+      });
+    } else if (tool === "shfmt") {
+      const shfmtArgs = check
+        ? ["-i", "2", "-ci", "-bn", "-d", "."]
+        : ["-i", "2", "-ci", "-bn", "-w", "."];
+      res = await commandRunner("shfmt", shfmtArgs, { cwd: workingDir, stdio });
+    } else if (tool === "golangci-lint") {
+      const lintArgs = check ? ["run"] : ["run", "--fix"];
+      res = await commandRunner("golangci-lint", lintArgs, {
+        cwd: workingDir,
+        stdio,
+      });
     }
 
     const toolSuccess = res.success;
@@ -184,21 +227,28 @@ async function main() {
   }
 
   const { target, check } = parsed;
-  const actionName = check ? 'Verifying format of' : 'Formatting';
+  const actionName = check ? "Verifying format of" : "Formatting";
   console.log(`▶️ ${actionName} [target: ${target}]...`);
 
-  const result = await runFormat({ target, check, stdio: 'inherit' });
+  const result = await runFormat({ target, check, stdio: "inherit" });
 
   if (result.success) {
-    console.log(`✅ Formatting ${check ? 'verification passed' : 'completed successfully'} [target: ${target}]`);
+    console.log(
+      `✅ Formatting ${check ? "verification passed" : "completed successfully"} [target: ${target}]`,
+    );
     process.exit(0);
   } else {
-    console.error(`❌ Formatting ${check ? 'verification failed' : 'failed'} [target: ${target}]`);
+    console.error(
+      `❌ Formatting ${check ? "verification failed" : "failed"} [target: ${target}]`,
+    );
     process.exit(result.code);
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
+) {
   main().catch((err) => {
     console.error(`❌ Fatal error in format runner: ${err?.message || err}`);
     process.exit(1);
