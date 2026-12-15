@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.0.1](https://github.com/rancher/terraform-rancher2-aws/compare/v4.0.0...v4.0.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* bump googleapis/release-please-action from 5.0.0 to 5.0.2 ([#215](https://github.com/rancher/terraform-rancher2-aws/issues/215)) ([cc02205](https://github.com/rancher/terraform-rancher2-aws/commit/cc02205b1043c3f28015a6038ef066212af33402))
+
 ## [4.0.0](https://github.com/rancher/terraform-rancher2-aws/compare/v3.1.5...v4.0.0) (2026-12-09)
 
 
