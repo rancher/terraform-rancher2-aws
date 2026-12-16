@@ -231,13 +231,15 @@ variable "cert_manager_configuration" {
     aws_region            = string
     aws_session_token     = string
     acme_email            = string
-    acme_server_url       = string
+    acme_server_url       = optional(string)
   })
   description = <<-EOT
     The AWS access key information necessary to configure cert-manager.
     This should have the limited access as found in the cert-manager documentation.
     https://cert-manager.io/docs/configuration/acme/dns01/route53/#iam-user-with-long-term-access-key
     This is required when the cert_use_strategy variable is "rancher".
+    Deprecated: acme_server_url is set by the top-level acme_server_url variable. This optional field is
+    still accepted so existing callers do not break, but it must equal acme_server_url or be omitted.
   EOT
   default     = null
   sensitive   = true
@@ -248,7 +250,7 @@ variable "rancher_helm_chart_use_strategy" {
     The strategy to use for Rancher's Helm chart values.
     Options include: "default", "merge", or "provide".
     Default will tell the module to use our suggested default configuration.
-    Merge will merge our default suggestions with your supplied configuration, anything you supply will override the default.
+    Merge combines our defaults with your values; your values override the defaults, except letsEncrypt.environment: it must match acme_server_url or be omitted.
     Provide will ignore our default suggestions and use the configuration provided in the rancher_helm_chart_values argument.
   EOT
   default     = "default"
@@ -280,7 +282,14 @@ variable "rancher_helm_chart_values" {
 variable "acme_server_url" {
   type        = string
   description = <<-EOT
-    The acme_server_url to use when generating TLS certs with Let's Encrypt.
+    The ACME directory URL used for every certificate this module issues. It is the only ACME setting:
+    the Let's Encrypt staging or production URL, or a custom ACME server (internal CA, pebble, ZeroSSL).
+    The Rancher chart only supports the Let's Encrypt staging and production URLs, so a custom URL is
+    rejected when the chart issues the certificate.
   EOT
   default     = "https://acme-v02.api.letsencrypt.org/directory"
+  validation {
+    condition     = can(regex("^https://", lower(var.acme_server_url)))
+    error_message = "acme_server_url must be an https:// URL."
+  }
 }

@@ -8,6 +8,7 @@ locals {
   region                          = var.region
   email                           = var.email
   acme_server_url                 = var.acme_server_url
+  acme_environment                = var.acme_environment
   rancher_version                 = replace(var.rancher_version, "v", "") # don't include the v
   rke2_version                    = var.rke2_version
   rancher_helm_repo               = var.rancher_helm_repo
@@ -79,6 +80,7 @@ module "deploy_rancher" {
     email                           = "${local.email}"
     cert_manager_version            = "${local.cert_manager_version}"
     acme_server_url                 = "${local.acme_server_url}"
+    acme_environment                = "${local.acme_environment}"
     ca_certs                        = "${base64encode(local.cert_chain)}"
     public_cert                     = "${base64encode(local.cert_public)}"
     private_key                     = "${base64encode(local.cert_private)}"

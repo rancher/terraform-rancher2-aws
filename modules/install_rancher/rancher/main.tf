@@ -24,7 +24,7 @@ locals {
     "ingress.tls.source"                                  = "letsEncrypt"
     "tls"                                                 = "ingress"
     "letsEncrypt.ingress.class"                           = (local.rke2_minor >= 36 ? "traefik" : "nginx")
-    "letsEncrypt.environment"                             = "production"
+    "letsEncrypt.environment"                             = coalesce(var.acme_environment, "production")
     "letsEncrypt.email"                                   = local.email
     "certmanager.version"                                 = local.cert_manager_version
     "agentTLSMode"                                        = "strict"
