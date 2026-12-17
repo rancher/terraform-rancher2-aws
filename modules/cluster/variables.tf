@@ -115,6 +115,5 @@ variable "skip_cert_creation" {
 }
 variable "acme_server_url" {
   type        = string
-  description = "Server URL to make ACME requests to."
-  default     = "https://acme-v02.api.letsencrypt.org/directory"
+  description = "Server URL to make ACME requests to. Set by the root module from its acme_server_url."
 }

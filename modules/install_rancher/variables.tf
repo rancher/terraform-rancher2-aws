@@ -34,9 +34,20 @@ variable "email" {
 variable "acme_server_url" {
   type        = string
   description = <<-EOT
-    The ACME server url to use for issuing certs.
+    The ACME directory URL used for issuing certs. Set by the root module from its acme_server_url.
   EOT
-  default     = "https://acme-v02.api.letsencrypt.org/directory"
+}
+variable "acme_environment" {
+  type        = string
+  description = <<-EOT
+    The Let's Encrypt environment the Rancher chart uses: "staging" or "production", derived by the root module
+    from acme_server_url. Empty for a custom ACME server, which the chart cannot use.
+  EOT
+  default     = ""
+  validation {
+    condition     = contains(["", "staging", "production"], var.acme_environment)
+    error_message = "acme_environment must be \"staging\", \"production\", or empty."
+  }
 }
 variable "rancher_version" {
   type        = string

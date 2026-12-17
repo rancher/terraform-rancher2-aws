@@ -34,7 +34,6 @@ locals {
     aws_region            = ""
     aws_session_token     = ""
     acme_email            = ""
-    acme_server_url       = ""
   } : local.cert_manager_configuration)
   tls_public_cert  = var.tls_public_cert
   tls_public_chain = var.tls_public_chain
@@ -63,6 +62,21 @@ locals {
   install_rancher                 = var.install_rancher
   bootstrap_rancher               = var.bootstrap_rancher
   acme_server_url                 = var.acme_server_url
+  acme_environment = (
+    trimsuffix(lower(var.acme_server_url), "/") == "https://acme-staging-v02.api.letsencrypt.org/directory" ? "staging" :
+    trimsuffix(lower(var.acme_server_url), "/") == "https://acme-v02.api.letsencrypt.org/directory" ? "production" :
+    "" # custom ACME server: the Rancher chart cannot use it
+  )
+  # Does the chart request a Let's Encrypt cert itself? Only with the rancher strategy, and only if
+  # ingress.tls.source ends up as letsEncrypt. "merge" falls back to the module default (letsEncrypt),
+  # "provide" uses only what the user wrote (no key = chart default, not LE). Gates the ACME checks below.
+  rancher_chart_uses_le = local.cert_use_strategy == "rancher" && (
+    local.rancher_helm_chart_use_strategy == "default" ||
+    (local.rancher_helm_chart_use_strategy == "merge" && lookup(local.rancher_helm_chart_values, "ingress.tls.source", "letsEncrypt") == "letsEncrypt") ||
+    (local.rancher_helm_chart_use_strategy == "provide" && lookup(local.rancher_helm_chart_values, "ingress.tls.source", "") == "letsEncrypt")
+  )
+  rancher_chart_le_environment = lookup(local.rancher_helm_chart_values, "letsEncrypt.environment", "")
+  cert_manager_acme_server_url = try(var.cert_manager_configuration.acme_server_url, null)
 }
 
 resource "terraform_data" "input_validation" {
@@ -93,6 +107,25 @@ resource "terraform_data" "input_validation" {
     precondition {
       condition     = local.cert_use_strategy != "supply" || (local.tls_private_key != null && local.tls_private_key != "")
       error_message = "tls_private_key must not be null or empty when using supply strategy for certs"
+    }
+    precondition {
+      condition     = !local.rancher_chart_uses_le || local.acme_environment != ""
+      error_message = "acme_server_url is a custom ACME server, but the Rancher chart issues the certificate with letsEncrypt, which only supports the Let's Encrypt staging and production URLs. Use one of those URLs, set ingress.tls.source to a non-letsEncrypt value, or use cert_use_strategy module or supply."
+    }
+    precondition {
+      condition = !local.rancher_chart_uses_le || (
+        local.rancher_helm_chart_use_strategy == "default" ? true :
+        local.rancher_helm_chart_use_strategy == "merge" ? contains(["", local.acme_environment], local.rancher_chart_le_environment) :
+        local.rancher_chart_le_environment == local.acme_environment
+      )
+      error_message = "letsEncrypt.environment must match acme_server_url or be omitted."
+    }
+    precondition {
+      condition = (
+        local.cert_manager_acme_server_url == null ||
+        trimsuffix(lower(local.cert_manager_acme_server_url), "/") == trimsuffix(lower(var.acme_server_url), "/")
+      )
+      error_message = "cert_manager_configuration.acme_server_url is deprecated and must equal acme_server_url or be omitted."
     }
   }
 }
@@ -154,6 +187,7 @@ module "install_rancher" {
   region                          = local.cert_manager_config.aws_region
   email                           = local.cert_manager_config.acme_email
   acme_server_url                 = local.acme_server_url
+  acme_environment                = local.acme_environment
   rancher_version                 = local.rancher_version
   rke2_version                    = local.rke2_version
   rancher_helm_repo               = local.rancher_helm_repo

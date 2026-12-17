@@ -112,5 +112,16 @@ variable "acme_server_url" {
   description = <<-EOT
     The ACME server url to use for issuing certs.
   EOT
-  default     = "https://acme-v02.api.letsencrypt.org/directory"
+}
+variable "acme_environment" {
+  type        = string
+  description = <<-EOT
+    The Let's Encrypt environment the chart uses: "staging" or "production", derived from acme_server_url by the root
+    module. Empty for a custom ACME server; the chart then falls back to production, and the precondition rejects it.
+  EOT
+  default     = ""
+  validation {
+    condition     = contains(["", "staging", "production"], var.acme_environment)
+    error_message = "acme_environment must be \"staging\", \"production\", or empty."
+  }
 }
